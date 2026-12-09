@@ -1,0 +1,41 @@
+# Production M6 playthrough: The Wrong Accusation
+# Gathers 5 clues across two locations, then accuses an innocent suspect.
+dataset default
+
+new
+advance
+advance
+advance
+expect_phase investigation
+expect_location broadcasting_studio
+
+inspect invitation_bundle
+inspect burner_call_log
+inspect throat_scar_photo
+
+travel audio_archive
+expect_location audio_archive
+inspect spliced_master_tape
+inspect edit_order_slip
+
+talk felix_marr
+choose felix_ask_2010
+advance
+advance
+choose felix_leave
+expect_phase investigation
+expect_flag asked_felix_2010 true
+
+open_accusation
+expect_phase accusation
+accuse felix_marr
+expect_phase ending
+expect_ending the_wrong_accusation
+expect_accused felix_marr
+expect_accusation_correct false
+
+finalize 60000
+expect_finalized true
+expect_duration 60000
+expect_score 430
+expect_speedrun_eligible false

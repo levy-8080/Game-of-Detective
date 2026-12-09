@@ -1,0 +1,16 @@
+/* DEAD AIR — Scene transition curtain (fade to black -> 2s hold -> fade in). */
+
+.transition-curtain {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: #000000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--fade-duration, 450ms) ease;
+}
+
+.transition-curtain.is-black {
+    opacity: 1;
+    pointer-events: all;
+}

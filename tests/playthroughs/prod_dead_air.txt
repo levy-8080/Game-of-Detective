@@ -1,0 +1,28 @@
+# Production M6 playthrough: Dead Air (Bad Ending)
+# Rushes directly to accusation with only 1 clue; even guessing Arthur Hale fails to build a case
+# and must NOT qualify for the speedrun leaderboard.
+dataset default
+
+new
+advance
+advance
+advance
+expect_phase investigation
+expect_location broadcasting_studio
+
+inspect invitation_bundle
+expect_clue invitation_bundle
+
+open_accusation
+expect_phase accusation
+accuse arthur_hale
+expect_phase ending
+expect_ending dead_air
+expect_accused arthur_hale
+expect_accusation_correct true
+
+finalize 15000
+expect_finalized true
+expect_duration 15000
+expect_score 175
+expect_speedrun_eligible false

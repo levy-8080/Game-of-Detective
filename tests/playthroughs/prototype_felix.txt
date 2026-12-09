@@ -1,0 +1,36 @@
+# Milestone 2 Felix Marr prototype playthrough (retained for regression testing)
+# Uses isolated prototype content with placeholder text only.
+dataset prototype
+
+# Start in Broadcasting Studio and advance past intro
+new
+advance
+expect_phase investigation
+expect_location broadcasting_studio
+
+# Before discovering the archive tape clue, confronting Felix must be locked
+talk felix_marr
+expect_phase scene
+expect_choice_locked confront_17_seconds
+choose end_conversation
+expect_phase investigation
+
+# Travel to Audio Archive and discover the 17-second gap clue
+travel audio_archive
+expect_location audio_archive
+inspect recording_gap_17s
+expect_clue recording_gap_17s
+
+# Return to Broadcasting Studio and confront Felix Marr
+travel broadcasting_studio
+expect_location broadcasting_studio
+talk felix_marr
+choose confront_17_seconds
+advance
+advance
+
+# Verify persistent consequences in GameState
+expect_phase investigation
+expect_flag confronted_felix_gap true
+expect_flag felix_admitted_17s_edit true
+expect_flag prototype_confrontation_done true

@@ -1,0 +1,675 @@
+// DEAD AIR — Pure DOM presentation renderer (Milestone M5).
+//
+// Translates the authoritative C++ getView() JSON snapshot into DOM updates.
+// Contains ZERO story logic, condition checks, or hardcoded dialogue/choices.
+
+import {
+    FALLBACK_BACKGROUND,
+    FALLBACK_PORTRAIT,
+    resolveBackgroundUrl,
+    resolvePortraitUrl,
+} from "./assets.js";
+import { getViewBackgroundId } from "./transitions.js";
+
+function formatExpressionLabel(expression) {
+    if (!expression) {
+        return "";
+    }
+    return expression.charAt(0).toUpperCase() + expression.slice(1);
+}
+
+function formatDurationMs(ms) {
+    const safeMs = Math.max(0, Number(ms) || 0);
+    const totalTenths = Math.floor(safeMs / 100);
+    const tenths = totalTenths % 10;
+    const totalSec = Math.floor(totalTenths / 10);
+    const sec = totalSec % 60;
+    const min = Math.floor(totalSec / 60);
+    return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}.${tenths}`;
+}
+
+export class GameRenderer {
+    constructor(elements, handlers) {
+        this.el = elements;
+        this.handlers = handlers;
+        this.currentBgSrc = "";
+        this.currentPortraitSrc = "";
+        this.noticeTimer = null;
+        this.selectedSuspectId = "";
+
+        this.setupImageFallbacks();
+    }
+
+    setupImageFallbacks() {
+        if (this.el.sceneBgImg) {
+            this.el.sceneBgImg.addEventListener("error", () => {
+                if (this.el.sceneBgImg.getAttribute("src") !== FALLBACK_BACKGROUND) {
+                    this.el.sceneBgImg.setAttribute("src", FALLBACK_BACKGROUND);
+                }
+            });
+        }
+        if (this.el.menuBgImg) {
+            this.el.menuBgImg.addEventListener("error", () => {
+                if (this.el.menuBgImg.getAttribute("src") !== FALLBACK_BACKGROUND) {
+                    this.el.menuBgImg.setAttribute("src", FALLBACK_BACKGROUND);
+                }
+            });
+        }
+        if (this.el.portraitImg) {
+            this.el.portraitImg.addEventListener("error", () => {
+                if (this.el.portraitImg.getAttribute("src") !== FALLBACK_PORTRAIT) {
+                    this.el.portraitImg.setAttribute("src", FALLBACK_PORTRAIT);
+                }
+            });
+        }
+    }
+
+    showScreen(screenName) {
+        const isMenu = screenName === "menu";
+        this.el.menuScreen.hidden = !isMenu;
+        this.el.gameScreen.hidden = isMenu;
+    }
+
+    setMenuStatus(message, isError = false) {
+        if (!this.el.menuStatus) {
+            return;
+        }
+        this.el.menuStatus.textContent = message || "";
+        this.el.menuStatus.classList.toggle("is-error", Boolean(isError));
+    }
+
+    setMenuLoading(loading) {
+        this.el.btnNewGame.disabled = Boolean(loading);
+        this.el.btnNewGame.textContent = loading ? "Initializing Engine..." : "New Investigation";
+        if (this.el.btnContinue && loading) {
+            this.el.btnContinue.disabled = true;
+        }
+    }
+
+    setContinueAvailable(autosaveRecord) {
+        if (!this.el.btnContinue) {
+            return;
+        }
+        const hasSave = Boolean(autosaveRecord && autosaveRecord.payload);
+        this.el.btnContinue.disabled = !hasSave;
+        this.el.btnContinue.classList.toggle("menu-btn-disabled", !hasSave);
+        this.el.btnContinue.setAttribute("aria-disabled", hasSave ? "false" : "true");
+        if (this.el.btnContinueNote) {
+            this.el.btnContinueNote.textContent = hasSave
+                ? `${autosaveRecord.locationName || "Saved"} · ${autosaveRecord.cluesCount ?? 0} Clues`
+                : "No Save";
+        }
+    }
+
+    setDialogueText(text) {
+        this.el.dialogueText.textContent = text;
+    }
+
+    setDialogueCompleteState(isComplete, view) {
+        const hasChoices = Boolean(view && Array.isArray(view.choices) && view.choices.length > 0);
+        const canAdv = Boolean(view && view.canAdvance);
+
+        if (this.el.advanceHint) {
+            if (!isComplete) {
+                this.el.advanceHint.textContent = "Enter / Space or click to reveal";
+                this.el.advanceHint.hidden = false;
+            } else if (canAdv && !hasChoices) {
+                this.el.advanceHint.textContent = "Continue ▸  (Enter / Space / Click)";
+                this.el.advanceHint.hidden = false;
+            } else if (hasChoices) {
+                this.el.advanceHint.textContent = "Use ↑ / ↓ and Enter, or click an option";
+                this.el.advanceHint.hidden = false;
+            } else {
+                this.el.advanceHint.hidden = true;
+            }
+        }
+    }
+
+    showNotice(message, isError = false) {
+        if (!this.el.noticeBanner) {
+            return;
+        }
+        if (this.noticeTimer !== null) {
+            clearTimeout(this.noticeTimer);
+            this.noticeTimer = null;
+        }
+        if (!message) {
+            this.el.noticeBanner.hidden = true;
+            return;
+        }
+        this.el.noticeBanner.textContent = message;
+        this.el.noticeBanner.classList.toggle("is-error", Boolean(isError));
+        this.el.noticeBanner.hidden = false;
+        this.noticeTimer = setTimeout(() => {
+            this.el.noticeBanner.hidden = true;
+            this.noticeTimer = null;
+        }, 4200);
+    }
+
+    updateAudioButtons(settings) {
+        const master = settings.masterVolume !== undefined ? settings.masterVolume : 1;
+        const muted = !settings.soundEnabled || master <= 0;
+        const label = muted ? "Sound: Off" : "Sound: On";
+        for (const btn of [this.el.btnHudMute, this.el.btnDialogueMute]) {
+            if (!btn) {
+                continue;
+            }
+            btn.textContent = label;
+            btn.setAttribute("aria-pressed", muted ? "true" : "false");
+            btn.classList.toggle("is-muted", muted);
+        }
+    }
+
+    syncSettingsModal(settings) {
+        this.el.settingSoundEnabled.checked = settings.soundEnabled;
+        if (this.el.settingMasterVolume && this.el.settingMasterValue) {
+            const masterPct = Math.round((settings.masterVolume ?? 0.75) * 100);
+            this.el.settingMasterVolume.value = String(masterPct);
+            this.el.settingMasterValue.textContent = `${masterPct}%`;
+        }
+        const dialoguePct = Math.round((settings.dialogueVolume ?? settings.volume ?? 0.65) * 100);
+        this.el.settingVolume.value = String(dialoguePct);
+        this.el.settingVolumeValue.textContent = `${dialoguePct}%`;
+        if (this.el.settingAmbientVolume && this.el.settingAmbientValue) {
+            const ambPct = Math.round((settings.ambientVolume ?? 0.4) * 100);
+            this.el.settingAmbientVolume.value = String(ambPct);
+            this.el.settingAmbientValue.textContent = `${ambPct}%`;
+        }
+        this.el.settingSpeed.value = String(settings.revealIntervalMs);
+        this.el.settingSpeedValue.textContent = `${settings.revealIntervalMs} ms`;
+        this.el.settingReducedMotion.checked = settings.reducedMotion;
+    }
+
+    renderView(view, selectedChoiceIndex = 0) {
+        if (!view) {
+            return;
+        }
+
+        // 1. Top HUD bar.
+        const locName = view.currentLocation ? view.currentLocation.name : "Unknown Location";
+        this.el.hudLocation.textContent = locName;
+
+        const clueCount = Array.isArray(view.evidence) ? view.evidence.length : 0;
+        this.el.hudEvidenceCount.textContent = String(clueCount);
+        const phaseLabels = {
+            scene: "ON AIR — DIALOGUE",
+            investigation: "INVESTIGATION",
+            accusation: "FINAL ACCUSATION",
+            ending: "CASE CLOSED",
+        };
+        this.el.hudPhaseTag.textContent =
+            phaseLabels[view.phase] || String(view.phase || "").toUpperCase();
+
+        // 2. Stage background (swapped only when URL changes).
+        const bgUrl = resolveBackgroundUrl(getViewBackgroundId(view));
+        if (bgUrl !== this.currentBgSrc) {
+            this.currentBgSrc = bgUrl;
+            this.el.sceneBgImg.setAttribute("src", bgUrl);
+            this.el.sceneBgImg.setAttribute("alt", locName);
+        }
+
+        // 3. Character portrait (static image — shown when a character speaks
+        //    or is actively being interrogated; hidden on accusation/ending screens).
+        if (view.phase === "accusation" || view.phase === "ending") {
+            this.el.portraitWrap.hidden = true;
+            this.currentPortraitSrc = "";
+        } else {
+            this.renderPortrait(view);
+        }
+
+        // 4. Phase panels: Dialogue, Investigation, Accusation, or Ending.
+        const inScene = view.phase === "scene" && view.line !== null;
+        const inInvestigation = view.phase === "investigation";
+        const inAccusation = view.phase === "accusation";
+        const inEnding = view.phase === "ending";
+
+        this.el.dialoguePanel.hidden = !inScene;
+        this.el.investigationPanel.hidden = !inInvestigation;
+        if (this.el.accusationPanel) {
+            this.el.accusationPanel.hidden = !inAccusation;
+        }
+        if (this.el.endingPanel) {
+            this.el.endingPanel.hidden = !inEnding;
+        }
+
+        if (inScene) {
+            this.renderDialoguePanel(view, selectedChoiceIndex);
+        } else if (inInvestigation) {
+            this.selectedSuspectId = "";
+            this.renderInvestigationPanel(view);
+        } else if (inAccusation) {
+            this.renderAccusationPanel(view);
+        } else if (inEnding) {
+            this.selectedSuspectId = "";
+            this.renderEndingPanel(view);
+        }
+
+        // 5. Evidence inventory drawer contents (always kept in sync with C++).
+        this.renderEvidenceDrawer(view);
+    }
+
+    renderPortrait(view) {
+        let characterId = "";
+        let characterName = "";
+        let expression = "";
+
+        if (view.phase === "scene" && view.line && view.line.speakerId) {
+            characterId = view.line.speakerId;
+            characterName = view.line.speakerName || characterId;
+            expression = view.line.expression || "";
+        } else if (view.currentCharacter && view.currentCharacter.id) {
+            characterId = view.currentCharacter.id;
+            characterName = view.currentCharacter.name || characterId;
+        }
+
+        const portraitUrl = resolvePortraitUrl(characterId, expression);
+        if (!portraitUrl) {
+            this.el.portraitWrap.hidden = true;
+            this.currentPortraitSrc = "";
+            return;
+        }
+
+        this.el.portraitWrap.hidden = false;
+        if (portraitUrl !== this.currentPortraitSrc) {
+            this.currentPortraitSrc = portraitUrl;
+            this.el.portraitImg.setAttribute("src", portraitUrl);
+        }
+        this.el.portraitImg.setAttribute("alt", characterName);
+        this.el.portraitName.textContent = characterName;
+        const exprText = formatExpressionLabel(expression);
+        this.el.portraitExpression.textContent = exprText;
+        this.el.portraitExpression.hidden = !exprText;
+    }
+
+    renderDialoguePanel(view, selectedChoiceIndex) {
+        const line = view.line;
+        const isNarrator = !line.speakerId;
+        this.el.speakerName.textContent = isNarrator
+            ? "Narrator"
+            : line.speakerName || line.speakerId;
+        this.el.speakerName.classList.toggle("is-narrator", isNarrator);
+
+        const exprLabel = formatExpressionLabel(line.expression);
+        this.el.speakerMood.textContent = exprLabel;
+        this.el.speakerMood.hidden = !exprLabel;
+
+        // Render choices supplied strictly by C++.
+        const choices = Array.isArray(view.choices) ? view.choices : [];
+        this.el.choicesList.innerHTML = "";
+        this.el.choicesList.hidden = choices.length === 0;
+
+        choices.forEach((choice, index) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "choice-btn";
+            btn.dataset.choiceId = choice.id;
+            btn.dataset.choiceIndex = String(index);
+            if (index === selectedChoiceIndex) {
+                btn.classList.add("is-selected");
+                btn.setAttribute("aria-current", "true");
+            }
+
+            const marker = document.createElement("span");
+            marker.className = "choice-marker";
+            marker.textContent = index === selectedChoiceIndex ? "▸" : "·";
+            btn.appendChild(marker);
+
+            const textSpan = document.createElement("span");
+            textSpan.className = "choice-text";
+            textSpan.textContent = choice.text;
+            btn.appendChild(textSpan);
+
+            if (choice.unlockedByClue) {
+                const badge = document.createElement("span");
+                badge.className = "choice-badge";
+                badge.textContent = "Evidence";
+                btn.appendChild(badge);
+            }
+
+            btn.addEventListener("mouseenter", () => {
+                if (this.handlers.onChoiceHover) {
+                    this.handlers.onChoiceHover(index);
+                }
+            });
+            btn.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                this.handlers.onChoose(choice.id);
+            });
+
+            this.el.choicesList.appendChild(btn);
+        });
+    }
+
+    updateChoiceHighlight(selectedIndex, shouldFocus = false) {
+        const buttons = this.el.choicesList.querySelectorAll(".choice-btn");
+        buttons.forEach((btn, idx) => {
+            const active = idx === selectedIndex;
+            btn.classList.toggle("is-selected", active);
+            if (active) {
+                btn.setAttribute("aria-current", "true");
+            } else {
+                btn.removeAttribute("aria-current");
+            }
+            const marker = btn.querySelector(".choice-marker");
+            if (marker) {
+                marker.textContent = active ? "▸" : "·";
+            }
+            if (active && shouldFocus) {
+                btn.focus({ preventScroll: true });
+            }
+        });
+    }
+
+    renderInvestigationPanel(view) {
+        const loc = view.currentLocation;
+        this.el.roomTitle.textContent = loc ? loc.name : "Investigation";
+        this.el.roomDescription.textContent = loc && loc.description ? loc.description : "";
+
+        // C++ strictly determines whether the player may enter Final Accusation.
+        if (this.el.btnOpenAccusation) {
+            this.el.btnOpenAccusation.hidden = !Boolean(view.accusationAvailable);
+        }
+
+        // 1. Characters present at current location.
+        const people = Array.isArray(view.charactersPresent) ? view.charactersPresent : [];
+        this.el.peopleList.innerHTML = "";
+        if (people.length === 0) {
+            this.el.peopleList.appendChild(this.makeEmptyItem("No one is here."));
+        } else {
+            for (const person of people) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "action-card";
+                btn.innerHTML = "";
+
+                const title = document.createElement("span");
+                title.className = "action-card-title";
+                title.textContent = `Interrogate ${person.name}`;
+
+                const meta = document.createElement("span");
+                meta.className = "action-card-meta";
+                meta.textContent = person.interrogated
+                    ? `${person.role} · Spoken with`
+                    : person.role;
+
+                btn.appendChild(title);
+                btn.appendChild(meta);
+                btn.addEventListener("click", () => this.handlers.onInterrogate(person.id));
+                this.el.peopleList.appendChild(btn);
+            }
+        }
+
+        // 2. Evidence hotspots at current location.
+        const hotspots = Array.isArray(view.hotspots) ? view.hotspots : [];
+        this.el.hotspotsList.innerHTML = "";
+        if (hotspots.length === 0) {
+            this.el.hotspotsList.appendChild(this.makeEmptyItem("No inspectable items here."));
+        } else {
+            for (const spot of hotspots) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "action-card";
+                btn.disabled = Boolean(spot.discovered);
+                btn.classList.toggle("is-collected", Boolean(spot.discovered));
+
+                const title = document.createElement("span");
+                title.className = "action-card-title";
+                title.textContent = spot.discovered ? spot.name : `Inspect: ${spot.name}`;
+
+                const meta = document.createElement("span");
+                meta.className = "action-card-meta";
+                meta.textContent = spot.discovered ? "Logged in Evidence" : "Unexamined";
+
+                btn.appendChild(title);
+                btn.appendChild(meta);
+                if (!spot.discovered) {
+                    btn.addEventListener("click", () => this.handlers.onInspectEvidence(spot.id));
+                }
+                this.el.hotspotsList.appendChild(btn);
+            }
+        }
+
+        // 3. Station locations (locked locations are never clickable destinations).
+        const locations = Array.isArray(view.locations) ? view.locations : [];
+        this.el.locationsList.innerHTML = "";
+        if (locations.length === 0) {
+            this.el.locationsList.appendChild(this.makeEmptyItem("No locations available."));
+        } else {
+            for (const dest of locations) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "action-card";
+                const canTravel = Boolean(dest.unlocked) && !dest.current;
+                btn.disabled = !canTravel;
+                btn.classList.toggle("is-current", Boolean(dest.current));
+                btn.classList.toggle("is-locked", !dest.unlocked);
+
+                const title = document.createElement("span");
+                title.className = "action-card-title";
+                title.textContent = dest.name;
+
+                const meta = document.createElement("span");
+                meta.className = "action-card-meta";
+                if (dest.current) {
+                    meta.textContent = "Current Location";
+                } else if (!dest.unlocked) {
+                    meta.textContent = "Locked";
+                } else if (dest.visited) {
+                    meta.textContent = "Return · Visited";
+                } else {
+                    meta.textContent = "Travel";
+                }
+
+                btn.appendChild(title);
+                btn.appendChild(meta);
+                if (canTravel) {
+                    btn.addEventListener("click", () => this.handlers.onTravel(dest.id));
+                }
+                this.el.locationsList.appendChild(btn);
+            }
+        }
+    }
+
+    renderEvidenceDrawer(view) {
+        const items = Array.isArray(view.evidence) ? view.evidence : [];
+        const locationsById = new Map();
+        if (Array.isArray(view.locations)) {
+            for (const loc of view.locations) {
+                locationsById.set(loc.id, loc.name);
+            }
+        }
+
+        this.el.evidenceList.innerHTML = "";
+        if (items.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "drawer-empty";
+            empty.textContent =
+                "No evidence collected yet. Explore the station and inspect leads.";
+            this.el.evidenceList.appendChild(empty);
+            return;
+        }
+
+        for (const clue of items) {
+            const card = document.createElement("article");
+            card.className = "evidence-item";
+
+            const heading = document.createElement("h3");
+            heading.className = "evidence-item-title";
+            heading.textContent = clue.name;
+
+            const origin = document.createElement("div");
+            origin.className = "evidence-item-origin";
+            const originName = locationsById.get(clue.locationId) || clue.locationId || "Field Note";
+            origin.textContent = `Source: ${originName}`;
+
+            const desc = document.createElement("p");
+            desc.className = "evidence-item-desc";
+            desc.textContent = clue.description;
+
+            card.appendChild(heading);
+            card.appendChild(origin);
+            card.appendChild(desc);
+            this.el.evidenceList.appendChild(card);
+        }
+    }
+
+    renderAccusationPanel(view) {
+        if (!this.el.accusationSuspectsList) {
+            return;
+        }
+        const suspects = Array.isArray(view.availableSuspects) ? view.availableSuspects : [];
+        if (!suspects.some((s) => s.id === this.selectedSuspectId)) {
+            this.selectedSuspectId = "";
+        }
+
+        this.el.accusationSuspectsList.innerHTML = "";
+        for (const suspect of suspects) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "suspect-card";
+            btn.setAttribute("role", "radio");
+            const isSelected = suspect.id === this.selectedSuspectId;
+            btn.classList.toggle("is-selected", isSelected);
+            btn.setAttribute("aria-checked", isSelected ? "true" : "false");
+
+            const thumb = document.createElement("img");
+            thumb.className = "suspect-thumb";
+            thumb.src = resolvePortraitUrl(suspect.id, "normal") || FALLBACK_PORTRAIT;
+            thumb.alt = suspect.name;
+            thumb.addEventListener("error", () => {
+                if (thumb.getAttribute("src") !== FALLBACK_PORTRAIT) {
+                    thumb.setAttribute("src", FALLBACK_PORTRAIT);
+                }
+            });
+
+            const info = document.createElement("div");
+            info.className = "suspect-card-info";
+
+            const nameEl = document.createElement("span");
+            nameEl.className = "suspect-card-name";
+            nameEl.textContent = suspect.name;
+
+            const roleEl = document.createElement("span");
+            roleEl.className = "suspect-card-role";
+            roleEl.textContent = suspect.role || "Suspect";
+
+            info.appendChild(nameEl);
+            info.appendChild(roleEl);
+            btn.appendChild(thumb);
+            btn.appendChild(info);
+
+            btn.addEventListener("click", () => {
+                this.selectedSuspectId = suspect.id;
+                this.renderAccusationPanel(view);
+            });
+
+            this.el.accusationSuspectsList.appendChild(btn);
+        }
+
+        const chosen = suspects.find((s) => s.id === this.selectedSuspectId) || null;
+        if (this.el.accusationSelectionHint) {
+            this.el.accusationSelectionHint.textContent = chosen
+                ? `Selected suspect: ${chosen.name} (${chosen.role})`
+                : "Select a suspect to accuse.";
+        }
+        if (this.el.btnConfirmAccusation) {
+            this.el.btnConfirmAccusation.disabled = !chosen;
+            this.el.btnConfirmAccusation.textContent = chosen
+                ? `Accuse ${chosen.name}`
+                : "Confirm Accusation";
+        }
+    }
+
+    getSelectedSuspectId() {
+        return this.selectedSuspectId;
+    }
+
+    renderEndingPanel(view) {
+        const ending = view.ending || { id: "", title: "Case Closed", description: "" };
+        const accusation = view.accusation || null;
+        const result = view.finalResult || null;
+        const suspects = Array.isArray(view.availableSuspects) ? view.availableSuspects : [];
+
+        if (this.el.endingEyebrow) {
+            this.el.endingEyebrow.textContent = `CASE CLOSED · ${String(ending.id || "").replace(/_/g, " ").toUpperCase()}`;
+        }
+        if (this.el.endingTitle) {
+            this.el.endingTitle.textContent = ending.title || "Case Closed";
+        }
+        if (this.el.endingDescription) {
+            this.el.endingDescription.textContent = ending.description || "";
+        }
+
+        const accusedId = accusation ? accusation.accusedSuspectId : "";
+        const accusedObj = suspects.find((s) => s.id === accusedId);
+        if (this.el.endingAccused) {
+            this.el.endingAccused.textContent = accusedObj ? accusedObj.name : accusedId || "—";
+        }
+        if (this.el.endingVerdict) {
+            const correct = Boolean(accusation && accusation.correct);
+            const eligible = Boolean(result ? result.speedrunEligible : view.speedrunEligible);
+            const hasPositiveTime = Number(result ? result.completionDurationMs : view.completionDurationMs) > 0;
+            if (correct && result && !eligible && hasPositiveTime) {
+                this.el.endingVerdict.textContent = "Right Suspect · Insufficient Proof";
+                this.el.endingVerdict.classList.remove("is-positive");
+                this.el.endingVerdict.classList.add("is-negative");
+            } else {
+                this.el.endingVerdict.textContent = correct
+                    ? "Correct Accusation"
+                    : "Incorrect Accusation";
+                this.el.endingVerdict.classList.toggle("is-positive", correct);
+                this.el.endingVerdict.classList.toggle("is-negative", !correct);
+            }
+        }
+
+        if (this.el.endingScore) {
+            const score = result ? result.finalScore : view.finalScore;
+            this.el.endingScore.textContent = score !== null && score !== undefined ? String(score) : "—";
+        }
+        if (this.el.endingFormulaVersion) {
+            this.el.endingFormulaVersion.textContent = result
+                ? `Score Formula v${result.scoreFormulaVersion}`
+                : "Calculating...";
+        }
+
+        const durationMs = result ? result.completionDurationMs : view.completionDurationMs;
+        if (this.el.endingDuration) {
+            this.el.endingDuration.textContent =
+                durationMs !== null && durationMs !== undefined
+                    ? formatDurationMs(durationMs)
+                    : "—";
+        }
+        if (this.el.endingSpeedrun) {
+            const eligible = Boolean(result ? result.speedrunEligible : view.speedrunEligible);
+            this.el.endingSpeedrun.textContent = eligible
+                ? "Speedrun: Eligible"
+                : "Speedrun: Not Eligible";
+            this.el.endingSpeedrun.classList.toggle("is-positive", eligible);
+            this.el.endingSpeedrun.classList.toggle("is-negative", !eligible);
+        }
+
+        const cluesCount = result
+            ? result.discoveredCluesCount
+            : Array.isArray(view.evidence)
+              ? view.evidence.length
+              : 0;
+        const locationsCount = result
+            ? result.visitedLocationsCount
+            : Array.isArray(view.visitedLocations)
+              ? view.visitedLocations.length
+              : 0;
+        if (this.el.endingEvidenceCount) {
+            this.el.endingEvidenceCount.textContent = `${cluesCount} Clue${cluesCount === 1 ? "" : "s"}`;
+        }
+        if (this.el.endingLocationsCount) {
+            this.el.endingLocationsCount.textContent = `${locationsCount} Location${locationsCount === 1 ? "" : "s"} Visited`;
+        }
+    }
+
+    makeEmptyItem(text) {
+        const p = document.createElement("p");
+        p.className = "action-empty";
+        p.textContent = text;
+        return p;
+    }
+}

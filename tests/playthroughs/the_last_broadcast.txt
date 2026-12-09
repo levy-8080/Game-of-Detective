@@ -1,0 +1,33 @@
+# Synthetic M3 playthrough fixture: The Last Broadcast (provisional true-ending slot)
+# Uses isolated fictional test content (NOT canonical DEAD AIR story).
+dataset synthetic
+
+# Start the investigation and advance past the intro line
+new
+advance
+expect_phase investigation
+expect_location test_lobby
+
+# Gather two clues across both test rooms
+inspect clue_ledger
+expect_clue clue_ledger
+travel test_vault
+expect_location test_vault
+inspect clue_keycard
+expect_clue clue_keycard
+
+# Open final accusation and accuse the configured synthetic suspect
+open_accusation
+expect_phase accusation
+accuse suspect_alpha
+expect_phase ending
+expect_ending the_last_broadcast
+expect_accused suspect_alpha
+expect_accusation_correct true
+
+# Finalize run with deterministic host-supplied elapsed duration (45 seconds)
+finalize 45000
+expect_finalized true
+expect_duration 45000
+expect_score 900
+expect_speedrun_eligible true

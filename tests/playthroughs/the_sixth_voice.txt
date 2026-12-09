@@ -1,0 +1,39 @@
+# Synthetic M3 playthrough fixture: The Sixth Voice (provisional secret-ending slot)
+# Uses isolated fictional test content (NOT canonical DEAD AIR story).
+dataset synthetic
+
+# Start the investigation and advance past the intro line
+new
+advance
+expect_phase investigation
+
+# Collect all three synthetic clues across both rooms
+inspect clue_ledger
+travel test_vault
+inspect clue_keycard
+inspect clue_hidden_signal
+expect_clue clue_hidden_signal
+
+# Return to the lobby and trigger the secret-path choice during Alpha's interview
+travel test_lobby
+talk suspect_alpha
+choose decode_signal
+advance
+expect_phase investigation
+expect_flag decoded_sixth_signal true
+
+# Accuse the correct suspect with all clues + hidden flag -> highest priority ending
+open_accusation
+expect_phase accusation
+accuse suspect_alpha
+expect_phase ending
+expect_ending the_sixth_voice
+expect_accused suspect_alpha
+expect_accusation_correct true
+
+# Finalize run and verify full-evidence + full-exploration + secret-ending score
+finalize 62000
+expect_finalized true
+expect_duration 62000
+expect_score 1130
+expect_speedrun_eligible true

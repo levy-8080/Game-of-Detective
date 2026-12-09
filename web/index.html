@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DEAD AIR — Some voices should never have been heard.</title>
+  <link rel="stylesheet" href="./css/main.css">
+  <link rel="stylesheet" href="./css/menu.css">
+  <link rel="stylesheet" href="./css/game.css">
+  <link rel="stylesheet" href="./css/dialogue.css">
+  <link rel="stylesheet" href="./css/transitions.css">
+  <link rel="stylesheet" href="./css/leaderboard.css">
+</head>
+
+<body>
+  <!-- =================================================================== -->
+  <!-- SCREEN A: MAIN MENU                                                 -->
+  <!-- =================================================================== -->
+  <main id="screen-menu" class="menu-screen" aria-label="Main Menu">
+    <img id="menu-bg-img" class="menu-backdrop" src="./assets/backgrounds/main_menu.jpg"
+      alt="Abandoned radio station corridor at night">
+    <div class="menu-scrim" aria-hidden="true"></div>
+
+    <div class="menu-content">
+      <div class="on-air-badge" aria-label="On Air Broadcast Indicator">
+        <span class="on-air-dot" aria-hidden="true"></span>
+        <span>ON AIR</span>
+        <span class="on-air-sep" aria-hidden="true">·</span>
+        <span class="on-air-time">2:17 AM</span>
+      </div>
+
+      <h1 class="menu-title">DEAD AIR</h1>
+      <p class="menu-tagline">&ldquo;Some voices should never have been heard.&rdquo;</p>
+      <img class="menu-signal-rule" src="./assets/ui/signal-mark.svg" alt="" aria-hidden="true">
+
+      <nav class="menu-nav" aria-label="Primary menu">
+        <button id="btn-new-game" type="button" class="menu-btn menu-btn-primary">
+          New Investigation
+        </button>
+        <button id="btn-continue" type="button" class="menu-btn menu-btn-disabled" disabled aria-disabled="true"
+          title="Resume your latest local autosave">
+          <span>Continue</span>
+          <span id="btn-continue-note" class="menu-btn-note">No Save</span>
+        </button>
+        <button id="btn-menu-load" type="button" class="menu-btn">
+          Load Game
+        </button>
+        <button id="btn-menu-leaderboard" type="button" class="menu-btn">
+          Leaderboard
+        </button>
+        <button id="btn-menu-settings" type="button" class="menu-btn">
+          Settings
+        </button>
+        <button id="btn-menu-about" type="button" class="menu-btn">
+          About / Controls
+        </button>
+      </nav>
+
+      <p id="menu-status" class="menu-status" role="status" aria-live="polite">Initializing C++17 WebAssembly engine...</p>
+
+      <footer class="menu-footer">
+        <span>Blackwood Station · 2026</span>
+        <span aria-hidden="true">·</span>
+        <span>KBLW 91.7 FM · C++17 / WebAssembly</span>
+      </footer>
+    </div>
+  </main>
+
+  <!-- =================================================================== -->
+  <!-- SCREEN B & C: GAMEPLAY STAGE, DIALOGUE, AND INVESTIGATION           -->
+  <!-- =================================================================== -->
+  <div id="screen-game" class="game-screen" hidden>
+    <!-- Top HUD bar -->
+    <header class="hud-bar">
+      <div class="hud-left">
+        <span class="hud-wordmark">DEAD AIR</span>
+        <span class="hud-divider" aria-hidden="true"></span>
+        <span id="hud-location" class="hud-location">Broadcasting Studio</span>
+        <span id="hud-phase-tag" class="hud-phase-tag">INVESTIGATION</span>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-hud-evidence" type="button" class="hud-btn">
+          <span>Evidence</span>
+          <span id="hud-evidence-count" class="hud-count">0</span>
+        </button>
+        <button id="btn-hud-saves" type="button" class="hud-btn">
+          Save / Load
+        </button>
+        <button id="btn-hud-mute" type="button" class="hud-btn" aria-pressed="false">
+          Sound: On
+        </button>
+        <button id="btn-hud-settings" type="button" class="hud-btn">
+          Settings
+        </button>
+        <button id="btn-hud-menu" type="button" class="hud-btn hud-btn-subtle">
+          Main Menu
+        </button>
+      </div>
+    </header>
+
+    <!-- Main visual-novel stage -->
+    <section class="scene-stage" aria-label="Scene Viewport">
+      <img id="scene-bg-img" class="scene-bg" src="./assets/backgrounds/broadcasting_studio.jpg"
+        alt="Broadcasting Studio">
+      <div class="stage-vignette" aria-hidden="true"></div>
+
+      <!-- Subtle notice / error banner -->
+      <div id="notice-banner" class="notice-banner" role="status" aria-live="polite" hidden></div>
+
+      <!-- Static character portrait -->
+      <figure id="portrait-wrap" class="portrait-wrap" hidden>
+        <img id="portrait-img" class="portrait-img" src="./assets/characters/felix_marr.jpg" alt="">
+        <figcaption class="portrait-caption">
+          <span id="portrait-name" class="portrait-name"></span>
+          <span id="portrait-expression" class="portrait-expression" hidden></span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- Bottom Area: Scene Dialogue Panel -->
+    <section id="dialogue-panel" class="dialogue-panel" aria-label="Dialogue" hidden>
+      <div class="dialogue-header">
+        <div class="dialogue-speaker-group">
+          <span id="speaker-name" class="speaker-name">Narrator</span>
+          <span id="speaker-mood" class="speaker-mood" hidden></span>
+        </div>
+        <button id="btn-dialogue-mute" type="button" class="dialogue-mute-btn" aria-pressed="false">
+          Sound: On
+        </button>
+      </div>
+
+      <div id="dialogue-body" class="dialogue-body" title="Click or press Enter / Space to reveal or continue">
+        <p id="dialogue-text" class="dialogue-text" aria-live="polite"></p>
+      </div>
+
+      <div id="choices-list" class="choices-list" role="group" aria-label="Dialogue choices" hidden></div>
+
+      <div class="dialogue-footer">
+        <span id="advance-hint" class="advance-hint">Enter / Space or click to continue</span>
+      </div>
+    </section>
+
+    <!-- Bottom Area: Investigation & Location Selection Console -->
+    <section id="investigation-panel" class="investigation-panel" aria-label="Investigation Controls" hidden>
+      <div class="investigation-header">
+        <div class="investigation-room-meta">
+          <h2 id="room-title" class="room-title">Broadcasting Studio</h2>
+          <p id="room-description" class="room-description"></p>
+        </div>
+        <button id="btn-open-accusation" type="button" class="accusation-open-btn" hidden>
+          Make Final Accusation
+        </button>
+      </div>
+
+      <div class="investigation-columns">
+        <div class="investigation-group">
+          <h3 class="group-heading">People Present</h3>
+          <div id="people-list" class="action-list"></div>
+        </div>
+
+        <div class="investigation-group">
+          <h3 class="group-heading">Inspectable Clues</h3>
+          <div id="hotspots-list" class="action-list"></div>
+        </div>
+
+        <div class="investigation-group">
+          <h3 class="group-heading">Station Locations</h3>
+          <div id="locations-list" class="action-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Area: Final Accusation Console -->
+    <section id="accusation-panel" class="accusation-panel" aria-label="Final Accusation" hidden>
+      <div class="accusation-inner">
+        <div class="accusation-header">
+          <div>
+            <p class="drawer-eyebrow">FINAL ACCUSATION · KBLW 91.7 FM</p>
+            <h2 class="room-title">Name the Culprit Behind October 17, 2010</h2>
+            <p class="room-description">
+              Select a suspect below and confirm your accusation. Once delivered, the investigation
+              closes permanently. Review your Case File at any time from the top bar.
+            </p>
+          </div>
+        </div>
+
+        <div id="accusation-suspects-list" class="suspect-grid" role="radiogroup" aria-label="Available suspects"></div>
+
+        <div class="accusation-footer">
+          <span id="accusation-selection-hint" class="accusation-hint">Select a suspect to accuse.</span>
+          <button id="btn-confirm-accusation" type="button" class="confirm-accusation-btn" disabled>
+            Confirm Accusation
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Overlay Stage: Ending & Final Score Summary -->
+    <section id="ending-panel" class="ending-panel" aria-label="Case Resolution" hidden>
+      <div class="ending-card">
+        <p id="ending-eyebrow" class="drawer-eyebrow">CASE CLOSED</p>
+        <h2 id="ending-title" class="ending-title">The Last Broadcast</h2>
+        <img class="menu-signal-rule ending-rule" src="./assets/ui/signal-mark.svg" alt="" aria-hidden="true">
+        <p id="ending-description" class="ending-description"></p>
+
+        <div class="ending-stats-grid" aria-label="Run summary">
+          <div class="ending-stat">
+            <span class="ending-stat-label">Accused Suspect</span>
+            <span id="ending-accused" class="ending-stat-value">—</span>
+            <span id="ending-verdict" class="ending-stat-sub">—</span>
+          </div>
+          <div class="ending-stat">
+            <span class="ending-stat-label">Detective Score</span>
+            <span id="ending-score" class="ending-stat-value ending-score-accent">0</span>
+            <span id="ending-formula-version" class="ending-stat-sub">Formula —</span>
+          </div>
+          <div class="ending-stat">
+            <span class="ending-stat-label">Completion Time</span>
+            <span id="ending-duration" class="ending-stat-value">00:00.0</span>
+            <span id="ending-speedrun" class="ending-stat-sub">Speedrun: —</span>
+          </div>
+          <div class="ending-stat">
+            <span class="ending-stat-label">Case Progress</span>
+            <span id="ending-evidence-count" class="ending-stat-value">0 Clues</span>
+            <span id="ending-locations-count" class="ending-stat-sub">0 Locations Visited</span>
+          </div>
+        </div>
+
+        <div id="ending-submit-section" class="ending-submit-box">
+          <div class="ending-submit-header">
+            <h3 class="ending-submit-title">Record Run on Local Leaderboard</h3>
+            <span id="ending-submit-hint" class="ending-submit-hint">
+              Enter a detective nickname (3–20 characters).
+            </span>
+          </div>
+          <form id="ending-submit-form" class="ending-submit-form" novalidate>
+            <input id="input-player-name" class="ending-nickname-input" type="text" minlength="3" maxlength="20"
+              autocomplete="nickname" placeholder="Detective nickname (e.g. Det_Vance)" aria-label="Detective nickname">
+            <button id="btn-submit-run" type="submit" class="ending-submit-btn">
+              Save Result Locally
+            </button>
+          </form>
+          <p id="ending-submit-status" class="ending-submit-status" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="ending-actions">
+          <button id="btn-ending-replay" type="button" class="menu-btn menu-btn-primary">
+            Play Again
+          </button>
+          <button id="btn-ending-leaderboard" type="button" class="menu-btn">
+            Local Leaderboard
+          </button>
+          <button id="btn-ending-evidence" type="button" class="menu-btn">
+            Review Evidence
+          </button>
+          <button id="btn-ending-menu" type="button" class="menu-btn">
+            Main Menu
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- EVIDENCE INVENTORY DRAWER (NON-DESTRUCTIVE OVERLAY)                 -->
+  <!-- =================================================================== -->
+  <aside id="evidence-drawer" class="drawer-backdrop" aria-label="Evidence Inventory" hidden>
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="evidence-drawer-title">
+      <div class="drawer-header">
+        <div>
+          <p class="drawer-eyebrow">CASE FILE</p>
+          <h2 id="evidence-drawer-title" class="drawer-title">Collected Evidence</h2>
+        </div>
+        <button id="btn-close-evidence" type="button" class="close-btn" aria-label="Close Evidence">
+          Close
+        </button>
+      </div>
+      <div id="evidence-list" class="evidence-list"></div>
+    </div>
+  </aside>
+
+  <!-- =================================================================== -->
+  <!-- SETTINGS MODAL                                                      -->
+  <!-- =================================================================== -->
+  <div id="settings-modal" class="modal-backdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-header">
+        <div>
+          <p class="drawer-eyebrow">PREFERENCES</p>
+          <h2 id="settings-title" class="modal-title">Settings</h2>
+        </div>
+        <button id="btn-close-settings" type="button" class="close-btn">Return</button>
+      </div>
+
+      <div class="settings-body">
+        <label class="setting-row setting-toggle">
+          <span>
+            <strong>Global Sound</strong>
+            <small>Master mute for dialogue blips, radio static, and room ambience</small>
+          </span>
+          <input id="setting-sound-enabled" type="checkbox" checked>
+        </label>
+
+        <label class="setting-row setting-range">
+          <span class="setting-label-line">
+            <strong>Master Volume</strong>
+            <span id="setting-master-value" class="setting-value">75%</span>
+          </span>
+          <input id="setting-master-volume" type="range" min="0" max="100" step="5" value="75">
+        </label>
+
+        <label class="setting-row setting-range">
+          <span class="setting-label-line">
+            <strong>Dialogue Volume</strong>
+            <span id="setting-volume-value" class="setting-value">65%</span>
+          </span>
+          <input id="setting-volume" type="range" min="0" max="100" step="5" value="65">
+        </label>
+
+        <label class="setting-row setting-range">
+          <span class="setting-label-line">
+            <strong>Ambient Volume</strong>
+            <span id="setting-ambient-value" class="setting-value">40%</span>
+          </span>
+          <input id="setting-ambient-volume" type="range" min="0" max="100" step="5" value="40">
+        </label>
+
+        <label class="setting-row setting-range">
+          <span class="setting-label-line">
+            <strong>Dialogue Reveal Interval</strong>
+            <span id="setting-speed-value" class="setting-value">290 ms</span>
+          </span>
+          <input id="setting-speed" type="range" min="150" max="450" step="20" value="290">
+          <small>Delay between ~4-word groups (lower is faster)</small>
+        </label>
+
+        <label class="setting-row setting-toggle">
+          <span>
+            <strong>Reduced Motion</strong>
+            <small>Shortens fade transitions while keeping the 2-second scene hold</small>
+          </span>
+          <input id="setting-reduced-motion" type="checkbox">
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- ABOUT / CONTROLS MODAL                                              -->
+  <!-- =================================================================== -->
+  <div id="about-modal" class="modal-backdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <div class="modal-header">
+        <div>
+          <p class="drawer-eyebrow">BLACKWOOD · 2026</p>
+          <h2 id="about-title" class="modal-title">About DEAD AIR</h2>
+        </div>
+        <button id="btn-close-about" type="button" class="close-btn">Close</button>
+      </div>
+
+      <div class="about-body">
+        <p>
+          <strong>DEAD AIR</strong> is a choice-driven detective thriller built on a shared
+          <strong>C++17</strong> game engine compiled to <strong>WebAssembly</strong> via
+          Emscripten. All story logic, evidence checks, and dialogue unlocks execute in C++.
+        </p>
+        <p class="about-note">
+          Explore four locations across abandoned station KBLW 91.7 FM, interrogate five suspects,
+          collect physical and testimonial clues, and deliver your final accusation to unlock four
+          distinct endings.
+        </p>
+
+        <h3 class="group-heading">Keyboard Controls &amp; Local Persistence</h3>
+        <ul class="controls-guide">
+          <li><kbd>↑</kbd> / <kbd>↓</kbd> — Highlight previous / next dialogue choice</li>
+          <li><kbd>Enter</kbd> / <kbd>Space</kbd> — Reveal full line, select choice, or continue</li>
+          <li><kbd>Esc</kbd> — Close Evidence Inventory, Save/Load, Leaderboard, or Settings</li>
+          <li>Saves &amp; leaderboard records are stored locally in your browser via IndexedDB. You may close this
+            browser tab at any time and click <strong>Continue</strong> when reopening localhost.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- SAVE / LOAD SLOTS MODAL                                             -->
+  <!-- =================================================================== -->
+  <div id="saves-modal" class="modal-backdrop" hidden>
+    <div class="saves-panel" role="dialog" aria-modal="true" aria-labelledby="saves-modal-title">
+      <div class="modal-header">
+        <div>
+          <p class="drawer-eyebrow">LOCAL CASE STORAGE · INDEXEDDB</p>
+          <h2 id="saves-modal-title" class="modal-title">Save / Load Investigation</h2>
+        </div>
+        <button id="btn-close-saves" type="button" class="close-btn">Close</button>
+      </div>
+
+      <p id="saves-status" class="saves-status" role="status" aria-live="polite"></p>
+
+      <div id="autosave-summary" class="autosave-strip" aria-label="Autosave status"></div>
+
+      <h3 class="group-heading">Manual Save Slots</h3>
+      <div id="manual-slots-list" class="manual-slots-list"></div>
+
+      <p class="leaderboard-footnote">
+        <span>Saves are verified by the C++17 engine and stored locally in this browser.</span>
+        <span>Manual slots never overwrite your autosave.</span>
+      </p>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- LOCAL LEADERBOARD MODAL                                             -->
+  <!-- =================================================================== -->
+  <div id="leaderboard-modal" class="modal-backdrop" hidden>
+    <div class="leaderboard-panel" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title">
+      <div class="modal-header">
+        <div>
+          <p class="drawer-eyebrow">LOCAL PRECINCT ARCHIVE · THIS BROWSER ONLY</p>
+          <h2 id="leaderboard-title" class="modal-title">Local Detective Leaderboard</h2>
+        </div>
+        <div class="leaderboard-header-actions">
+          <button id="btn-close-leaderboard" type="button" class="close-btn">Close</button>
+        </div>
+      </div>
+
+      <div class="leaderboard-tabs" role="tablist" aria-label="Leaderboard Categories">
+        <button id="tab-best-detective" type="button" class="leaderboard-tab is-active" role="tab" aria-selected="true">
+          Best Detective
+        </button>
+        <button id="tab-fastest-speedrun" type="button" class="leaderboard-tab" role="tab" aria-selected="false">
+          Fastest Speedrun
+        </button>
+      </div>
+
+      <p id="leaderboard-subtitle" class="leaderboard-tab-subtitle">
+        Completed investigations stored locally in this browser.
+      </p>
+
+      <div id="leaderboard-content" class="leaderboard-body" aria-live="polite"></div>
+
+      <div class="leaderboard-backup-bar">
+        <div class="leaderboard-backup-actions">
+          <button id="btn-leaderboard-export" type="button" class="slot-btn">
+            Export JSON Backup
+          </button>
+          <button id="btn-leaderboard-import" type="button" class="slot-btn">
+            Import JSON Backup
+          </button>
+          <input id="input-leaderboard-import" type="file" accept="application/json,.json" hidden>
+        </div>
+        <p id="leaderboard-backup-status" class="leaderboard-backup-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <p class="leaderboard-footnote">
+        <span>Local to this browser origin &amp; profile (not shared across devices; cleared if site data is
+          wiped).</span>
+        <span>Scores computed by C++17 WASM engine</span>
+      </p>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- SCENE TRANSITION BLACK CURTAIN                                      -->
+  <!-- =================================================================== -->
+  <div id="transition-curtain" class="transition-curtain" aria-hidden="true"></div>
+
+  <!-- Load compiled Emscripten UMD module first, then ES module UI entry -->
+  <script src="./engine/deadair.js"></script>
+  <script type="module" src="./js/main.js"></script>
+  <script>
+    // Startup safeguard: surface file:// protocol blocks or module load failures visibly.
+    (function () {
+      var statusEl = document.getElementById("menu-status");
+      if (!statusEl) return;
+      if (window.location && window.location.protocol === "file:") {
+        statusEl.textContent =
+          "DEAD AIR cannot run from file:// (browsers block WebAssembly and ES modules). " +
+          "Run `python3 tools/serve_local.py` and open http://127.0.0.1:8000/.";
+        statusEl.classList.add("is-error");
+        return;
+      }
+      window.setTimeout(function () {
+        if (!window.__deadAirAppMounted) {
+          statusEl.textContent =
+            "Frontend initialization failed before the UI could bind controls. " +
+            "Open Chrome DevTools Console (F12) for the exact error and serve via http://127.0.0.1:8000/.";
+          statusEl.classList.add("is-error");
+        }
+      }, 2500);
+    })();
+  </script>
+</body>
+
+</html>

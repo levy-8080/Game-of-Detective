@@ -1,0 +1,50 @@
+# Production M6 playthrough: The Last Broadcast (True Ending)
+# Solves the case with the three core proofs and 5 clues (proving optional clues are not required).
+dataset default
+
+new
+advance
+advance
+advance
+expect_phase investigation
+expect_location broadcasting_studio
+
+inspect invitation_bundle
+expect_clue invitation_bundle
+
+travel audio_archive
+expect_location audio_archive
+inspect spliced_master_tape
+inspect edit_order_slip
+expect_clue spliced_master_tape
+
+travel basement
+expect_location basement
+inspect cctv_override_log
+expect_clue cctv_override_log
+talk jonah_pike
+choose jonah_confront_cctv
+advance
+advance
+choose jonah_leave
+expect_phase investigation
+expect_flag jonah_confirmed_sixth_visitor true
+
+travel records_office
+expect_location records_office
+inspect sealed_case_file
+expect_clue sealed_case_file
+
+open_accusation
+expect_phase accusation
+accuse arthur_hale
+expect_phase ending
+expect_ending the_last_broadcast
+expect_accused arthur_hale
+expect_accusation_correct true
+
+finalize 125000
+expect_finalized true
+expect_duration 125000
+expect_score 1130
+expect_speedrun_eligible true

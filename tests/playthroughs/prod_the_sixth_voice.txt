@@ -1,0 +1,108 @@
+# Production M6 playthrough: The Sixth Voice (Secret Ending — 100% full investigation)
+# Collects all 14 clues across all 4 locations, interrogates all 5 suspects, uncovers
+# Nora Vale's identity as Evelyn Voss, and restores Daniel Kestrel's 17-second broadcast.
+dataset default
+
+new
+advance
+advance
+advance
+expect_phase investigation
+expect_location broadcasting_studio
+
+# Studio physical evidence (3)
+inspect invitation_bundle
+inspect burner_call_log
+inspect throat_scar_photo
+
+# Verify Nora's identity and sixth-voice options are locked before supporting evidence is found
+talk nora_vale
+expect_choice_locked nora_reveal_evelyn
+expect_choice_locked nora_confront_sixth_voice
+choose nora_leave
+expect_phase investigation
+
+# Audio Archive physical evidence (3) + Felix handover clue (1)
+travel audio_archive
+expect_location audio_archive
+inspect spliced_master_tape
+inspect edit_order_slip
+inspect listener_call_ledger
+talk felix_marr
+choose felix_confront_order
+advance
+advance
+advance
+choose felix_leave
+expect_phase investigation
+expect_clue sixth_voice_fragment
+expect_flag felix_admitted_hale_order true
+
+# Basement physical evidence (3) + Jonah interrogation
+travel basement
+expect_location basement
+inspect cctv_override_log
+inspect basement_intercom_log
+inspect crawlspace_journal
+talk jonah_pike
+choose jonah_confront_cctv
+advance
+advance
+choose jonah_leave
+expect_phase investigation
+expect_flag jonah_confirmed_sixth_visitor true
+
+# Records Office physical evidence (3) + Dr. Saira handover clue (1)
+travel records_office
+expect_location records_office
+inspect sealed_case_file
+inspect john_doe_medical_report
+inspect kestrel_expunged_record
+talk saira_rahman
+choose saira_confront_evelyn
+advance
+advance
+advance
+choose saira_leave
+expect_phase investigation
+expect_clue saira_laryngeal_note
+expect_flag saira_confirmed_evelyn_escape true
+
+# Return to Broadcasting Studio -> Nora/Evelyn reveal + Sixth Voice truth + Hale confrontation
+travel broadcasting_studio
+expect_location broadcasting_studio
+talk nora_vale
+choose nora_reveal_evelyn
+advance
+advance
+advance
+expect_flag nora_identity_revealed true
+choose nora_confront_sixth_voice
+advance
+advance
+expect_flag sixth_voice_truth_unlocked true
+choose nora_leave
+expect_phase investigation
+
+talk arthur_hale
+choose hale_confront_tape
+advance
+advance
+choose hale_leave
+expect_phase investigation
+expect_flag hale_confronted_sixth_voice true
+
+# Deliver final accusation and verify maximum 100% score
+open_accusation
+expect_phase accusation
+accuse arthur_hale
+expect_phase ending
+expect_ending the_sixth_voice
+expect_accused arthur_hale
+expect_accusation_correct true
+
+finalize 240000
+expect_finalized true
+expect_duration 240000
+expect_score 1850
+expect_speedrun_eligible true

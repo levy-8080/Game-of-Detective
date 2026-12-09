@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DEAD AIR — WebAssembly Diagnostic Smoke Page (M4 Dev Only)</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 900px;
+      margin: 1.5rem auto;
+      padding: 0 1rem;
+      line-height: 1.45;
+      color: #111;
+      background: #f7f7f7;
+    }
+    h1 { margin-bottom: 0.25rem; }
+    .note { color: #555; margin-top: 0; font-size: 0.92rem; }
+    .panel {
+      background: #fff;
+      border: 1px solid #d4d4d4;
+      border-radius: 6px;
+      padding: 0.9rem 1rem;
+      margin: 0.9rem 0;
+    }
+    .status-ok { color: #0a6d2a; font-weight: 600; }
+    .status-err { color: #b00020; font-weight: 600; }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    button {
+      padding: 0.45rem 0.75rem;
+      cursor: pointer;
+      border: 1px solid #888;
+      border-radius: 4px;
+      background: #efefef;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    pre {
+      background: #1a1a1a;
+      color: #e6e6e6;
+      padding: 0.85rem;
+      border-radius: 4px;
+      overflow-x: auto;
+      font-size: 0.85rem;
+      max-height: 460px;
+    }
+  </style>
+</head>
+<body>
+  <h1>DEAD AIR — WebAssembly Diagnostic Page</h1>
+  <p class="note">
+    Development-only Milestone M4 smoke page. Executes the compiled C++17 engine
+    (<code>web/engine/deadair.js</code> + <code>deadair.wasm</code>); no game logic runs in JavaScript.
+  </p>
+
+  <section class="panel">
+    <div><strong>Engine initialization:</strong> <span id="init-status">Loading WebAssembly module...</span></div>
+    <div><strong>Last command result:</strong> <span id="cmd-status">—</span></div>
+  </section>
+
+  <section class="panel">
+    <div class="controls">
+      <button id="btn-start" disabled>Start Game (newGame)</button>
+      <button id="btn-advance" disabled>Advance</button>
+      <button id="btn-view" disabled>Refresh View JSON</button>
+      <button id="btn-travel-archive" disabled>Travel: audio_archive</button>
+      <button id="btn-inspect-gap" disabled>Inspect: recording_gap_17s</button>
+      <button id="btn-travel-studio" disabled>Travel: broadcasting_studio</button>
+      <button id="btn-talk-felix" disabled>Talk: felix_marr</button>
+      <button id="btn-confront" disabled>Choose: confront_17_seconds</button>
+      <button id="btn-leave" disabled>Choose: end_conversation</button>
+      <button id="btn-release" disabled>Release Engine (delete)</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <strong>Current Game View Snapshot (from C++ <code>getView()</code>):</strong>
+    <pre id="view-output">{}</pre>
+  </section>
+
+  <script src="./engine/deadair.js"></script>
+  <script type="module" src="./js/dev-smoke.js"></script>
+</body>
+</html>

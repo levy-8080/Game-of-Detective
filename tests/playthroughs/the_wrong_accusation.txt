@@ -1,0 +1,35 @@
+# Synthetic M3 playthrough fixture: The Wrong Accusation (provisional wrong-suspect slot)
+# Uses isolated fictional test content (NOT canonical DEAD AIR story).
+dataset synthetic
+
+# Start the investigation and advance past the intro line
+new
+advance
+expect_phase investigation
+
+# Collect two clues so we do not trigger the insufficient-evidence bad ending
+inspect clue_ledger
+travel test_vault
+inspect clue_keycard
+travel test_lobby
+
+# Briefly interview the incorrect synthetic suspect
+talk suspect_beta
+choose leave_beta
+expect_phase investigation
+
+# Accuse the wrong suspect; faster time must still NOT qualify for speedrun
+open_accusation
+expect_phase accusation
+accuse suspect_beta
+expect_phase ending
+expect_ending the_wrong_accusation
+expect_accused suspect_beta
+expect_accusation_correct false
+
+# Finalize with a fast duration (30 seconds) and verify speedrun ineligibility
+finalize 30000
+expect_finalized true
+expect_duration 30000
+expect_score 330
+expect_speedrun_eligible false

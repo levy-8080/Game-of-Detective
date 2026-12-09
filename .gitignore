@@ -1,0 +1,42 @@
+# --- Build output -----------------------------------------------------------
+/build/
+/out/
+CMakeUserPresets.json
+compile_commands.json
+CMakeCache.txt
+CMakeFiles/
+
+# Generated WebAssembly module (built from wasm/ into web/engine/)
+/web/engine/
+
+# Object files and binaries
+*.o
+*.obj
+*.a
+*.so
+*.exe
+*.wasm
+
+# --- Tooling ----------------------------------------------------------------
+.cache/
+.clangd/
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# --- JavaScript tooling (later milestones) ----------------------------------
+node_modules/
+.netlify/
+supabase/.temp/
+supabase/.branches/
+
+# --- Secrets & local credentials: never commit these ------------------------
+.env
+.env.*
+!.env.example
+/web/js/supabase-config.local.js
+*.pem
+*.key

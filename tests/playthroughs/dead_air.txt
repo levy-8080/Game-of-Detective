@@ -1,0 +1,27 @@
+# Synthetic M3 playthrough fixture: Dead Air (provisional insufficient-evidence bad ending)
+# Uses isolated fictional test content (NOT canonical DEAD AIR story).
+dataset synthetic
+
+# Start the investigation and advance past the intro line
+new
+advance
+expect_phase investigation
+
+# Rush directly to accusation after finding only one clue
+inspect clue_ledger
+expect_clue clue_ledger
+
+open_accusation
+expect_phase accusation
+accuse suspect_beta
+expect_phase ending
+expect_ending dead_air
+expect_accused suspect_beta
+expect_accusation_correct false
+
+# Finalize run and verify provisional score and speedrun ineligibility
+finalize 12000
+expect_finalized true
+expect_duration 12000
+expect_score 175
+expect_speedrun_eligible false
