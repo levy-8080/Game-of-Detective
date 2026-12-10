@@ -42,11 +42,23 @@ export class DeadAirEngineAdapter {
         }
 
         const baseDir = this.wasmBaseDir;
-        this.modulePromise = Promise.resolve(
-            factory({
-                locateFile: (file) => `${baseDir}${file}`,
+        const attemptInit = () =>
+            Promise.resolve(
+                factory({
+                    locateFile: (file) => `${baseDir}${file}`,
+                })
+            );
+
+        this.modulePromise = attemptInit()
+            .catch(async (firstErr) => {
+                // Retry once after a short delay for transient mobile / GitHub Pages hiccups.
+                await new Promise((r) => setTimeout(r, 600));
+                try {
+                    return await attemptInit();
+                } catch {
+                    throw firstErr;
+                }
             })
-        )
             .then((mod) => {
                 this.module = mod;
                 return mod;

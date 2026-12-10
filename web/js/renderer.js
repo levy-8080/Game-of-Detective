@@ -8,6 +8,7 @@ import {
     FALLBACK_PORTRAIT,
     resolveBackgroundUrl,
     resolvePortraitUrl,
+    withRetryParam,
 } from "./assets.js";
 import { getViewBackgroundId } from "./transitions.js";
 
@@ -41,27 +42,63 @@ export class GameRenderer {
     }
 
     setupImageFallbacks() {
-        if (this.el.sceneBgImg) {
-            this.el.sceneBgImg.addEventListener("error", () => {
-                if (this.el.sceneBgImg.getAttribute("src") !== FALLBACK_BACKGROUND) {
-                    this.el.sceneBgImg.setAttribute("src", FALLBACK_BACKGROUND);
-                }
-            });
+        this.attachResilientImage(this.el.sceneBgImg, FALLBACK_BACKGROUND, () => {
+            this.currentBgSrc = "";
+        });
+        this.attachResilientImage(this.el.menuBgImg, FALLBACK_BACKGROUND);
+        this.attachResilientImage(this.el.portraitImg, FALLBACK_PORTRAIT, () => {
+            this.currentPortraitSrc = "";
+        });
+    }
+
+    // Retries transient GitHub Pages / mobile image load errors twice before
+    // falling back to local SVG, and resets cached src on fallback so revisiting
+    // the scene retries loading the real artwork.
+    attachResilientImage(imgEl, fallbackUrl, onPermanentFallback = null) {
+        if (!imgEl) {
+            return;
         }
-        if (this.el.menuBgImg) {
-            this.el.menuBgImg.addEventListener("error", () => {
-                if (this.el.menuBgImg.getAttribute("src") !== FALLBACK_BACKGROUND) {
-                    this.el.menuBgImg.setAttribute("src", FALLBACK_BACKGROUND);
-                }
-            });
+        const handleError = () => {
+            const currentSrc = imgEl.getAttribute("src") || "";
+            if (!currentSrc || currentSrc === fallbackUrl) {
+                return;
+            }
+            const originalUrl = imgEl.dataset.targetSrc || currentSrc.split("?")[0];
+            const attempt = Number(imgEl.dataset.retryCount || "0") + 1;
+            if (attempt <= 2) {
+                imgEl.dataset.retryCount = String(attempt);
+                const delayMs = attempt === 1 ? 500 : 1400;
+                setTimeout(() => {
+                    // Only apply retry if the image wasn't swapped to a newer asset meanwhile.
+                    if ((imgEl.dataset.targetSrc || originalUrl) === originalUrl) {
+                        imgEl.setAttribute("src", withRetryParam(originalUrl, attempt));
+                    }
+                }, delayMs);
+                return;
+            }
+            imgEl.dataset.retryCount = "0";
+            imgEl.setAttribute("src", fallbackUrl);
+            if (typeof onPermanentFallback === "function") {
+                onPermanentFallback();
+            }
+        };
+
+        imgEl.addEventListener("error", handleError);
+
+        // Catch images that already failed before the ES module finished loading
+        // (e.g., an early CDN hiccup on main_menu.jpg before DOMContentLoaded).
+        if (imgEl.complete && imgEl.naturalWidth === 0 && imgEl.getAttribute("src")) {
+            handleError();
         }
-        if (this.el.portraitImg) {
-            this.el.portraitImg.addEventListener("error", () => {
-                if (this.el.portraitImg.getAttribute("src") !== FALLBACK_PORTRAIT) {
-                    this.el.portraitImg.setAttribute("src", FALLBACK_PORTRAIT);
-                }
-            });
+    }
+
+    assignImageSrc(imgEl, url) {
+        if (!imgEl || !url) {
+            return;
         }
+        imgEl.dataset.targetSrc = url;
+        imgEl.dataset.retryCount = "0";
+        imgEl.setAttribute("src", url);
     }
 
     showScreen(screenName) {
@@ -208,7 +245,7 @@ export class GameRenderer {
         const bgUrl = resolveBackgroundUrl(getViewBackgroundId(view));
         if (bgUrl !== this.currentBgSrc) {
             this.currentBgSrc = bgUrl;
-            this.el.sceneBgImg.setAttribute("src", bgUrl);
+            this.assignImageSrc(this.el.sceneBgImg, bgUrl);
             this.el.sceneBgImg.setAttribute("alt", locName);
         }
 
@@ -276,7 +313,7 @@ export class GameRenderer {
         this.el.portraitWrap.hidden = false;
         if (portraitUrl !== this.currentPortraitSrc) {
             this.currentPortraitSrc = portraitUrl;
-            this.el.portraitImg.setAttribute("src", portraitUrl);
+            this.assignImageSrc(this.el.portraitImg, portraitUrl);
         }
         this.el.portraitImg.setAttribute("alt", characterName);
         this.el.portraitName.textContent = characterName;
@@ -538,13 +575,12 @@ export class GameRenderer {
 
             const thumb = document.createElement("img");
             thumb.className = "suspect-thumb";
-            thumb.src = resolvePortraitUrl(suspect.id, "normal") || FALLBACK_PORTRAIT;
+            thumb.decoding = "async";
+            thumb.loading = "lazy";
+            const thumbUrl = resolvePortraitUrl(suspect.id, "normal") || FALLBACK_PORTRAIT;
+            this.attachResilientImage(thumb, FALLBACK_PORTRAIT);
+            this.assignImageSrc(thumb, thumbUrl);
             thumb.alt = suspect.name;
-            thumb.addEventListener("error", () => {
-                if (thumb.getAttribute("src") !== FALLBACK_PORTRAIT) {
-                    thumb.setAttribute("src", FALLBACK_PORTRAIT);
-                }
-            });
 
             const info = document.createElement("div");
             info.className = "suspect-card-info";

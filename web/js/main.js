@@ -5,6 +5,7 @@
 // keyboard/mouse controls, IndexedDB autosave + 3 manual save slots, Continue,
 // local leaderboard, and persisted UI settings. Zero remote network requests.
 
+import { prefetchGameAssets } from "./assets.js";
 import { AudioController } from "./audio.js";
 import { InputController } from "./controls.js";
 import { DialogueController } from "./dialogue.js";
@@ -281,6 +282,8 @@ class DeadAirApp {
             if (this.currentScreen === "menu" && !this.commandBusy) {
                 this.renderer.setMenuStatus("Engine ready · C++17 / WebAssembly", false);
             }
+            // Quietly warm scene & portrait images in the background once menu + WASM are ready.
+            prefetchGameAssets();
         } catch (err) {
             console.error("[DEAD AIR] WebAssembly initialization failed:", err);
             if (this.currentScreen === "menu") {

@@ -82,17 +82,136 @@ export function resolvePortraitUrl(characterId, expression = "") {
     return FALLBACK_PORTRAIT;
 }
 
-// Preloads an image URL so scene transitions fade in only after artwork is
-// ready. Always resolves (falling back gracefully if the image cannot load).
-export function preloadImage(url) {
+const loadedImages = new Set();
+const inFlightPreloads = new Map();
+let prefetchScheduled = false;
+
+export function withRetryParam(url, attempt) {
+    if (!url || attempt <= 0) {
+        return url;
+    }
+    const base = url.split("?")[0];
+    return `${base}?r=${attempt}`;
+}
+
+function loadSingleImageAttempt(src, timeoutMs) {
     return new Promise((resolve) => {
-        if (!url || typeof Image === "undefined") {
+        if (!src || typeof Image === "undefined") {
             resolve(false);
             return;
         }
+        let settled = false;
         const img = new Image();
-        img.onload = () => resolve(true);
-        img.onerror = () => resolve(false);
-        img.src = url;
+        img.decoding = "async";
+
+        const finish = (ok) => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            if (timerId !== null) {
+                clearTimeout(timerId);
+            }
+            img.onload = null;
+            img.onerror = null;
+            resolve(ok);
+        };
+
+        const timerId = setTimeout(() => finish(false), timeoutMs);
+
+        img.onload = () => {
+            if (typeof img.decode === "function") {
+                img.decode().then(
+                    () => finish(true),
+                    () => finish(true)
+                );
+            } else {
+                finish(true);
+            }
+        };
+        img.onerror = () => finish(false);
+        img.src = src;
     });
+}
+
+// Preloads an image URL with deduplication, bounded timeout, and automatic retry
+// on transient network errors so slow/flaky GitHub Pages mobile connections never
+// freeze scene transitions or silently leave missing images.
+export function preloadImage(url, options = {}) {
+    if (!url || typeof Image === "undefined") {
+        return Promise.resolve(false);
+    }
+    if (loadedImages.has(url)) {
+        return Promise.resolve(true);
+    }
+    if (inFlightPreloads.has(url)) {
+        return inFlightPreloads.get(url);
+    }
+
+    const retries = Number.isInteger(options.retries) ? options.retries : 1;
+    const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : 4500;
+
+    const task = (async () => {
+        for (let attempt = 0; attempt <= retries; attempt += 1) {
+            if (attempt > 0) {
+                await new Promise((r) => setTimeout(r, attempt * 450));
+            }
+            const candidate = withRetryParam(url, attempt);
+            const ok = await loadSingleImageAttempt(candidate, timeoutMs);
+            if (ok) {
+                loadedImages.add(url);
+                return true;
+            }
+        }
+        return false;
+    })().finally(() => {
+        inFlightPreloads.delete(url);
+    });
+
+    inFlightPreloads.set(url, task);
+    return task;
+}
+
+// Quietly warms the browser cache in the background AFTER initial menu + WASM
+// load finishes, using a small concurrency limit so it never competes with
+// active gameplay requests.
+export function prefetchGameAssets() {
+    if (prefetchScheduled || typeof Image === "undefined" || typeof window === "undefined") {
+        return;
+    }
+    prefetchScheduled = true;
+
+    // Ordered by likelihood of appearing next during a playthrough.
+    const queue = [
+        BACKGROUNDS.bg_station_exterior,
+        BACKGROUNDS.bg_broadcasting_studio,
+        CHARACTER_PORTRAITS.nora_vale,
+        CHARACTER_PORTRAITS.arthur_hale,
+        BACKGROUNDS.bg_audio_archive,
+        CHARACTER_PORTRAITS.felix_marr,
+        BACKGROUNDS.bg_basement,
+        CHARACTER_PORTRAITS.jonah_pike,
+        BACKGROUNDS.bg_records_office,
+        CHARACTER_PORTRAITS.saira_rahman,
+        CHARACTER_PORTRAITS.evelyn_voss,
+    ].filter((u) => Boolean(u) && !loadedImages.has(u));
+
+    const startPrefetch = () => {
+        let cursor = 0;
+        const worker = async () => {
+            while (cursor < queue.length) {
+                const nextUrl = queue[cursor++];
+                await preloadImage(nextUrl, { retries: 1, timeoutMs: 7000 });
+            }
+        };
+        // Max 2 concurrent background image fetches to keep mobile links responsive.
+        worker();
+        worker();
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(startPrefetch, { timeout: 1500 });
+    } else {
+        setTimeout(startPrefetch, 400);
+    }
 }
