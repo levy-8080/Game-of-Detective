@@ -58,6 +58,7 @@
     color: var(--text-muted);
     padding: 0.1rem 0.45rem;
     border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
 }
 
 .dialogue-mute-btn {
@@ -149,6 +150,7 @@
     padding: 0.14rem 0.45rem;
     background: var(--accent-amber-soft);
     border: 1px solid var(--accent-amber-strong);
+    border-radius: var(--radius-sm);
     color: var(--accent-amber);
 }
 

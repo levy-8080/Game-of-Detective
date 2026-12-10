@@ -95,6 +95,7 @@
     background: var(--bg-panel-solid);
     border: 1px solid var(--border-medium);
     border-top: 2px solid var(--accent-amber);
+    border-radius: var(--radius-lg);
     box-shadow: 0 18px 44px rgba(0, 0, 0, 0.88);
     display: flex;
     flex-direction: column;
@@ -190,6 +191,7 @@
     letter-spacing: 0.12em;
     padding: 0.14rem 0.42rem;
     border: 1px solid rgba(148, 38, 38, 0.55);
+    border-radius: var(--radius-sm);
     background: rgba(30, 12, 12, 0.55);
     color: #d6beb7;
     white-space: nowrap;
@@ -203,6 +205,7 @@
     font-family: var(--font-mono);
     font-size: 0.76rem;
     padding: 0.06rem 0.42rem;
+    border-radius: var(--radius-sm);
     background: var(--accent-amber-soft);
     color: var(--accent-amber);
 }
@@ -245,6 +248,7 @@
     padding: 0.55rem 1.1rem;
     background: rgba(16, 15, 13, 0.94);
     border: 1px solid var(--accent-amber-strong);
+    border-radius: var(--radius);
     color: var(--text-ivory);
     font-size: 0.88rem;
     letter-spacing: 0.03em;
@@ -279,6 +283,7 @@
     background: #0b0b0c;
     border: 1px solid rgba(196, 154, 92, 0.24);
     border-bottom: none;
+    border-radius: var(--radius) var(--radius) 0 0;
     box-shadow: 0 12px 36px rgba(0, 0, 0, 0.72);
     /* Soft bottom feather into the dialogue bar */
     -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
@@ -292,6 +297,7 @@
     padding: 0.22rem 0.6rem;
     background: rgba(9, 9, 11, 0.86);
     border-left: 2px solid var(--accent-amber);
+    border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
@@ -553,6 +559,7 @@
     object-position: top center;
     flex: 0 0 auto;
     border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
     background: #0b0b0c;
 }
 
@@ -818,6 +825,7 @@
     background: rgba(14, 13, 15, 0.97);
     border: 1px solid var(--border-medium);
     border-top: 2px solid var(--accent-amber);
+    border-radius: var(--radius-lg);
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
 }
 
@@ -868,6 +876,7 @@
     padding: 0.75rem 0.85rem;
     background: rgba(22, 21, 24, 0.92);
     border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
     display: flex;
     flex-direction: column;
     gap: 0.22rem;
