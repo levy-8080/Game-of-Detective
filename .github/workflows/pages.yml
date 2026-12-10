@@ -1,0 +1,72 @@
+# DEAD AIR — Publish the WebAssembly browser game to GitHub Pages.
+#
+# The playable engine (web/engine/deadair.js + deadair.wasm) is git-ignored and
+# produced from the shared C++17 sources, so this workflow compiles it with
+# Emscripten and deploys the complete web/ directory as a static site.
+#
+# First-time setup: Settings -> Pages -> Build and deployment -> Source:
+#   "GitHub Actions"  (NOT "Deploy from a branch").
+# Site URL: https://<owner>.github.io/<repo>/
+
+name: Deploy DEAD AIR to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Pin to the Emscripten version the project was verified against
+      # (see docs/ENVIRONMENT_REPORT.md). Bump only with a fresh local rebuild.
+      - name: Set up Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.4
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Configure WASM release
+        run: emcmake cmake --preset wasm-release
+
+      - name: Build WASM release
+        run: cmake --build --preset wasm-release
+
+      - name: Verify build output
+        run: |
+          test -s web/engine/deadair.js
+          test -s web/engine/deadair.wasm
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

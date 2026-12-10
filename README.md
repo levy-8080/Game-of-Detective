@@ -28,6 +28,27 @@ Then open **http://127.0.0.1:8000/** in Chrome (`Ctrl+C` stops the server cleanl
 - Custom port: `python3 tools/serve_local.py --port 8080`
 - Full gameplay instructions: see [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
+## Play Online — GitHub Pages
+
+The browser build is also published automatically as a static site. The
+`web/engine/` WASM artifacts are git-ignored, so CI compiles them with the
+pinned Emscripten **7.0.4** toolchain and deploys the whole `web/` directory.
+
+1. In the repository, open **Settings → Pages**.
+2. Set **Build and deployment → Source** to **GitHub Actions**.
+3. Push to `main` (or run the **Deploy DEAD AIR to GitHub Pages** workflow
+   manually). The site goes live at
+   `https://<owner>.github.io/<repo>/`.
+
+Notes:
+- Any `https:` origin runs the game fine — `tools/serve_local.py` is only a
+  local convenience for correct MIME types, not a backend.
+- Saves and the local leaderboard are stored per origin in IndexedDB, so
+  `localhost` saves do not carry over to the published site.
+- Online Supabase leaderboard stays disabled unless
+  `web/js/supabase-config.local.js` is present (it is intentionally
+  git-ignored); the game falls back to the fully local leaderboard.
+
 ## Directory layout
 
 ```text
@@ -37,6 +58,7 @@ Then open **http://127.0.0.1:8000/** in Chrome (`Ctrl+C` stops the server cleanl
 ├── wasm/        Embind bindings for Emscripten (createProductionEngine, createPrototypeEngine, save/restore)
 ├── web/         100% local dark-noir browser frontend (index.html, css/, js/, assets/, engine/, dev-smoke.html)
 ├── tools/       serve_local.py + Node.js WASM, local storage, QA, and real Chrome E2E tests
+├── .github/     GitHub Actions workflow that builds the WASM and deploys web/ to Pages
 └── docs/        User guide, story bible/canon, architecture, roadmap, local storage & environment report
 ```
 
