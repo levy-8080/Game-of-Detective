@@ -357,8 +357,11 @@ async function runChromeE2E() {
         })()`);
         await cdp.waitFor(`document.getElementById("hud-evidence-count").textContent === "3"`, "Clue 3 logged");
 
-        // Save to Manual Slot 1 via Save / Load modal
+        // Save to Manual Slot 1 via top-left Gear Menu -> Save / Load modal
+        await cdp.evalExpr(`document.getElementById("btn-hud-menu-toggle").click()`);
+        await cdp.waitFor(`!document.getElementById("hud-menu-dropdown").hidden`, "Top-left gear menu opened");
         await cdp.evalExpr(`document.getElementById("btn-hud-saves").click()`);
+        await cdp.waitFor(`document.getElementById("hud-menu-dropdown").hidden`, "Gear menu closed after selecting Save / Load");
         await cdp.waitFor(`document.querySelectorAll("#manual-slots-list .save-slot-card").length === 3`, "3 manual slots rendered");
         await cdp.evalExpr(`document.querySelector("#manual-slots-list .save-slot-card button").click()`);
         await cdp.waitFor(`document.getElementById("saves-status").textContent.includes("Slot 1")`, "Slot 1 saved");
@@ -416,7 +419,7 @@ async function runChromeE2E() {
         await cdp.evalExpr(`Array.from(document.querySelectorAll("#hotspots-list button")).find((b) => b.textContent.includes("Closed Missing-Person File")).click()`);
         await cdp.waitFor(`document.getElementById("hud-evidence-count").textContent === "5"`, "Clue 5 logged");
 
-        // Open Final Accusation -> Accuse Arthur Hale -> Ending Screen!
+        // Open Final Accusation -> Accuse Arthur Hale -> Scrolling Credits -> Ending Details Card!
         await cdp.evalExpr(`document.getElementById("btn-open-accusation").click()`);
         await cdp.waitFor(`!document.getElementById("accusation-panel").hidden`, "Accusation panel open");
         await cdp.evalExpr(`Array.from(document.querySelectorAll("#accusation-suspects-list button")).find((b) => b.textContent.includes("Arthur Hale")).click()`);
@@ -425,6 +428,22 @@ async function runChromeE2E() {
             `!document.getElementById("ending-panel").hidden && !document.getElementById("transition-curtain").classList.contains("is-black")`,
             "Ending screen visible after 2s fade",
             10000
+        );
+
+        // Verify cinematic scrolling credits stage appears first on correct culprit, then reveals details card.
+        const crawlCheck = await cdp.evalExpr(`({
+            creditsCount: document.querySelectorAll(".ending-credits-list li").length,
+            creditsText: document.querySelector(".ending-credits-block").textContent,
+            sadMusic: Boolean(window.__deadAirApp && window.__deadAirApp.audio.sadMusicWanted),
+        })`);
+        assert.equal(crawlCheck.creditsCount, 15, "Expected 15 Game Development Credits items");
+        assert.ok(crawlCheck.creditsText.includes("Hassan") && crawlCheck.creditsText.includes("Essa") && crawlCheck.creditsText.includes("Usman") && crawlCheck.creditsText.includes("2026"));
+        assert.equal(crawlCheck.sadMusic, true, "Sad ending music must activate on correct culprit");
+
+        await cdp.waitFor(
+            `!document.getElementById("ending-card").hidden && document.getElementById("ending-crawl-stage").hidden`,
+            "Case details card revealed after scrolling credits animation",
+            8000
         );
 
         const endingData = await cdp.evalExpr(`({
@@ -451,7 +470,7 @@ async function runChromeE2E() {
         await new Promise((r) => setTimeout(r, 200));
         await cdp.send("Page.navigate", { url: `${baseUrl}/index.html` });
         await cdp.waitFor(
-            `!document.getElementById("screen-menu").hidden && !document.getElementById("btn-continue").disabled`,
+            `document.getElementById("screen-menu") && !document.getElementById("screen-menu").hidden && document.getElementById("btn-continue") && !document.getElementById("btn-continue").disabled`,
             "Menu and local storage initialized after 2nd reload"
         );
 

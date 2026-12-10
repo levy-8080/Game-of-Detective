@@ -84,6 +84,17 @@ export class AudioController {
         this.ambientKey = "";
         this.ambientNodes = null;
         this.noiseBuffer = null;
+
+        // Atmospheric rain synthesis (active during opening narrator exterior scene).
+        this.rainNodes = null;
+        this.rainDropTimer = null;
+        this.rainWanted = false;
+
+        // Melancholic minor-key noir music (active during correct-culprit ending & credits).
+        this.sadMusicWanted = false;
+        this.sadMusicTimer = null;
+        this.sadMusicStep = 0;
+        this.sadMusicMasterGain = null;
     }
 
     isSupported() {
@@ -138,6 +149,12 @@ export class AudioController {
             } else if (running) {
                 this.syncVolume();
             }
+            if (running && this.rainWanted && !this.rainNodes) {
+                this.startRainGraph();
+            }
+            if (running && this.sadMusicWanted && this.sadMusicTimer === null) {
+                this.beginSadMusicLoop();
+            }
             return running;
         } catch {
             return false;
@@ -176,6 +193,10 @@ export class AudioController {
         const key = Object.prototype.hasOwnProperty.call(AMBIENCE_PROFILES, contextKey)
             ? contextKey
             : "bg_broadcasting_studio";
+
+        const shouldRain = key === "bg_station_exterior";
+        this.setRainActive(shouldRain);
+
         if (this.ambientKey === key && this.ambientNodes) {
             this.syncVolume();
             return;
@@ -292,21 +313,422 @@ export class AudioController {
         }
     }
 
-    // Updates continuous ambient gain immediately when user adjusts sliders or mute.
+    // Updates continuous ambient, rain, and sad ending music gain immediately when user adjusts sliders or mute.
     syncVolume() {
-        if (!this.context || !this.ambientNodes || !this.ambientKey) {
+        if (!this.context) {
             return;
         }
         try {
-            const profile = AMBIENCE_PROFILES[this.ambientKey] || AMBIENCE_PROFILES.menu;
             const now = this.context.currentTime;
             const level = this.getEffectiveAmbientGain();
-            this.ambientNodes.noiseGain.gain.cancelScheduledValues(now);
-            this.ambientNodes.noiseGain.gain.setTargetAtTime(profile.noiseGain * level, now, 0.08);
-            this.ambientNodes.droneGain.gain.cancelScheduledValues(now);
-            this.ambientNodes.droneGain.gain.setTargetAtTime(profile.droneGain * level, now, 0.08);
+            if (this.ambientNodes && this.ambientKey) {
+                const profile = AMBIENCE_PROFILES[this.ambientKey] || AMBIENCE_PROFILES.menu;
+                this.ambientNodes.noiseGain.gain.cancelScheduledValues(now);
+                this.ambientNodes.noiseGain.gain.setTargetAtTime(profile.noiseGain * level, now, 0.08);
+                this.ambientNodes.droneGain.gain.cancelScheduledValues(now);
+                this.ambientNodes.droneGain.gain.setTargetAtTime(profile.droneGain * level, now, 0.08);
+            }
+            if (this.rainNodes) {
+                this.rainNodes.masterGain.gain.cancelScheduledValues(now);
+                this.rainNodes.masterGain.gain.setTargetAtTime(0.24 * level, now, 0.12);
+            }
+            if (this.sadMusicMasterGain) {
+                this.sadMusicMasterGain.gain.cancelScheduledValues(now);
+                this.sadMusicMasterGain.gain.setTargetAtTime(this.getEffectiveMusicGain(), now, 0.12);
+            }
         } catch {
             // Ignore audio scheduling failures.
+        }
+    }
+
+    getEffectiveMusicGain() {
+        const prefs = this.settings.getAll();
+        if (!prefs.soundEnabled) {
+            return 0;
+        }
+        const master = prefs.masterVolume ?? 0.75;
+        const ambient = prefs.ambientVolume ?? 0.4;
+        const dialogue = prefs.dialogueVolume ?? 0.65;
+        // Blend ambient slider with gentle floor from dialogue if ambient isn't zeroed.
+        const musicalWeight = ambient > 0 ? Math.max(ambient, dialogue * 0.55) : 0;
+        return Math.max(0, Math.min(1, master * musicalWeight));
+    }
+
+    // ----- Procedural Night Rain Soundscape (Opening / Narrator Sequence) ----
+    setRainActive(active) {
+        const want = Boolean(active);
+        if (want === this.rainWanted && (!want || this.rainNodes)) {
+            return;
+        }
+        this.rainWanted = want;
+        if (!want) {
+            this.stopRainGraph();
+            return;
+        }
+        if (this.context && this.context.state === "running" && !this.rainNodes) {
+            this.startRainGraph();
+        }
+    }
+
+    startRainGraph() {
+        if (!this.context || this.context.state !== "running" || this.rainNodes) {
+            return;
+        }
+        const buffer = this.getNoiseBuffer();
+        if (!buffer) {
+            return;
+        }
+        try {
+            const now = this.context.currentTime;
+            const level = this.getEffectiveAmbientGain();
+
+            const masterGain = this.context.createGain();
+            masterGain.gain.setValueAtTime(0.0001, now);
+            masterGain.gain.linearRampToValueAtTime(0.24 * level, now + 0.75);
+            masterGain.connect(this.context.destination);
+
+            // Layer 1: Steady rain shower wash (band-shaped with gentle wind-swell LFO).
+            const washSrc = this.context.createBufferSource();
+            washSrc.buffer = buffer;
+            washSrc.loop = true;
+
+            const washHp = this.context.createBiquadFilter();
+            washHp.type = "highpass";
+            washHp.frequency.setValueAtTime(380, now);
+
+            const washLp = this.context.createBiquadFilter();
+            washLp.type = "lowpass";
+            washLp.frequency.setValueAtTime(2900, now);
+
+            const washGain = this.context.createGain();
+            washGain.gain.setValueAtTime(0.68, now);
+
+            const swellLfo = this.context.createOscillator();
+            swellLfo.type = "sine";
+            swellLfo.frequency.setValueAtTime(0.16, now);
+            const swellDepth = this.context.createGain();
+            swellDepth.gain.setValueAtTime(0.14, now);
+            swellLfo.connect(swellDepth);
+            swellDepth.connect(washGain.gain);
+
+            washSrc.connect(washHp);
+            washHp.connect(washLp);
+            washLp.connect(washGain);
+            washGain.connect(masterGain);
+
+            // Layer 2: Higher crisp rainfall hiss on glass & studio roof.
+            const patterSrc = this.context.createBufferSource();
+            patterSrc.buffer = buffer;
+            patterSrc.loop = true;
+            patterSrc.playbackRate.setValueAtTime(1.18, now);
+
+            const patterBp = this.context.createBiquadFilter();
+            patterBp.type = "bandpass";
+            patterBp.frequency.setValueAtTime(4200, now);
+            patterBp.Q.setValueAtTime(0.75, now);
+
+            const patterGain = this.context.createGain();
+            patterGain.gain.setValueAtTime(0.24, now);
+
+            patterSrc.connect(patterBp);
+            patterBp.connect(patterGain);
+            patterGain.connect(masterGain);
+
+            // Layer 3: Soft distant night storm rumble underneath.
+            const rumbleSrc = this.context.createBufferSource();
+            rumbleSrc.buffer = buffer;
+            rumbleSrc.loop = true;
+
+            const rumbleLp = this.context.createBiquadFilter();
+            rumbleLp.type = "lowpass";
+            rumbleLp.frequency.setValueAtTime(125, now);
+
+            const rumbleGain = this.context.createGain();
+            rumbleGain.gain.setValueAtTime(0.55, now);
+
+            rumbleSrc.connect(rumbleLp);
+            rumbleLp.connect(rumbleGain);
+            rumbleGain.connect(masterGain);
+
+            washSrc.start(now);
+            patterSrc.start(now);
+            rumbleSrc.start(now);
+            swellLfo.start(now);
+
+            this.rainNodes = {
+                masterGain,
+                washSrc,
+                patterSrc,
+                rumbleSrc,
+                swellLfo,
+            };
+
+            this.scheduleRainDroplet();
+        } catch {
+            this.rainNodes = null;
+        }
+    }
+
+    scheduleRainDroplet() {
+        if (this.rainDropTimer !== null) {
+            clearTimeout(this.rainDropTimer);
+            this.rainDropTimer = null;
+        }
+        if (!this.rainWanted || !this.rainNodes || !this.context || this.context.state !== "running") {
+            return;
+        }
+
+        const nextDelayMs = 85 + Math.floor(Math.random() * 195);
+        this.rainDropTimer = setTimeout(() => {
+            this.rainDropTimer = null;
+            if (!this.rainWanted || !this.rainNodes || !this.context || this.context.state !== "running") {
+                return;
+            }
+            this.playSingleRaindrop();
+            this.scheduleRainDroplet();
+        }, nextDelayMs);
+    }
+
+    playSingleRaindrop() {
+        if (!this.context || !this.rainNodes || this.context.state !== "running") {
+            return;
+        }
+        const level = this.getEffectiveAmbientGain();
+        if (level <= 0) {
+            return;
+        }
+        try {
+            const now = this.context.currentTime;
+            const osc = this.context.createOscillator();
+            const gain = this.context.createGain();
+            const startFreq = 950 + Math.random() * 1400;
+            const dur = 0.022 + Math.random() * 0.02;
+
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(startFreq, now);
+            osc.frequency.exponentialRampToValueAtTime(startFreq * 0.58, now + dur);
+
+            const peak = (0.045 + Math.random() * 0.045);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(peak, now + 0.003);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+            osc.connect(gain);
+            gain.connect(this.rainNodes.masterGain);
+            osc.start(now);
+            osc.stop(now + dur + 0.005);
+        } catch {
+            // Keep gameplay unaffected on audio glitch.
+        }
+    }
+
+    stopRainGraph() {
+        if (this.rainDropTimer !== null) {
+            clearTimeout(this.rainDropTimer);
+            this.rainDropTimer = null;
+        }
+        if (!this.rainNodes) {
+            return;
+        }
+        const nodes = this.rainNodes;
+        this.rainNodes = null;
+        try {
+            if (this.context && this.context.state === "running") {
+                const now = this.context.currentTime;
+                nodes.masterGain.gain.cancelScheduledValues(now);
+                nodes.masterGain.gain.setValueAtTime(
+                    Math.max(0.0001, nodes.masterGain.gain.value),
+                    now
+                );
+                nodes.masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+                const stopAt = now + 0.7;
+                nodes.washSrc.stop(stopAt);
+                nodes.patterSrc.stop(stopAt);
+                nodes.rumbleSrc.stop(stopAt);
+                nodes.swellLfo.stop(stopAt);
+            } else {
+                nodes.washSrc.stop();
+                nodes.patterSrc.stop();
+                nodes.rumbleSrc.stop();
+                nodes.swellLfo.stop();
+            }
+        } catch {
+            // Ignore already-stopped nodes.
+        }
+    }
+
+    // ----- Melancholic Noir Sad Ending Music (Correct Culprit + Credits) -----
+    startSadEndingMusic() {
+        if (this.sadMusicWanted && this.sadMusicTimer !== null) {
+            return;
+        }
+        this.sadMusicWanted = true;
+        this.sadMusicStep = 0;
+        if (this.context && this.context.state === "running") {
+            this.beginSadMusicLoop();
+        }
+    }
+
+    beginSadMusicLoop() {
+        if (!this.sadMusicWanted || !this.context || this.context.state !== "running") {
+            return;
+        }
+        if (!this.sadMusicMasterGain) {
+            const now = this.context.currentTime;
+            this.sadMusicMasterGain = this.context.createGain();
+            this.sadMusicMasterGain.gain.setValueAtTime(0.0001, now);
+            this.sadMusicMasterGain.gain.linearRampToValueAtTime(
+                this.getEffectiveMusicGain(),
+                now + 1.1
+            );
+            this.sadMusicMasterGain.connect(this.context.destination);
+        }
+
+        // Slow, haunting minor-key noir piano + low string pad progression (A minor).
+        const progression = [
+            // Bar 1: Am9
+            { bass: 110.0, pad: [220.0, 261.63, 329.63], melody: 493.88 },
+            { melody: 440.0 },
+            { melody: 392.0 },
+            { melody: 329.63 },
+            // Bar 2: Fmaj7
+            { bass: 87.31, pad: [174.61, 220.0, 261.63], melody: 329.63 },
+            { melody: 392.0 },
+            { melody: 329.63 },
+            { melody: 261.63 },
+            // Bar 3: Dm9
+            { bass: 73.42, pad: [146.83, 220.0, 261.63], melody: 329.63 },
+            { melody: 293.66 },
+            { melody: 261.63 },
+            { melody: 220.0 },
+            // Bar 4: E7sus4 -> Em (lingering sorrowful resolution)
+            { bass: 82.41, pad: [164.81, 220.0, 246.94], melody: 246.94 },
+            { melody: 220.0 },
+            { bass: 82.41, pad: [164.81, 196.0, 246.94], melody: 196.0 },
+            { melody: 246.94 },
+        ];
+
+        const playStep = () => {
+            if (!this.sadMusicWanted || !this.context || this.context.state !== "running") {
+                return;
+            }
+            const beat = progression[this.sadMusicStep % progression.length];
+            this.sadMusicStep += 1;
+
+            if (beat.bass && beat.pad) {
+                this.playSadPadChord(beat.bass, beat.pad, 4.4);
+            }
+            if (beat.melody) {
+                this.playSadPianoNote(beat.melody, 2.5);
+            }
+
+            this.sadMusicTimer = setTimeout(playStep, 1120);
+        };
+
+        if (this.sadMusicTimer !== null) {
+            clearTimeout(this.sadMusicTimer);
+        }
+        playStep();
+    }
+
+    playSadPianoNote(freq, durSec) {
+        if (!this.context || !this.sadMusicMasterGain || this.context.state !== "running") {
+            return;
+        }
+        try {
+            const now = this.context.currentTime;
+            const oscMain = this.context.createOscillator();
+            const oscWarm = this.context.createOscillator();
+            const filter = this.context.createBiquadFilter();
+            const gain = this.context.createGain();
+
+            oscMain.type = "sine";
+            oscMain.frequency.setValueAtTime(freq, now);
+
+            oscWarm.type = "triangle";
+            oscWarm.frequency.setValueAtTime(freq * 2, now);
+
+            const overtoneGain = this.context.createGain();
+            overtoneGain.gain.setValueAtTime(0.14, now);
+
+            filter.type = "lowpass";
+            filter.frequency.setValueAtTime(1150, now);
+            filter.frequency.exponentialRampToValueAtTime(420, now + durSec);
+
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(0.16, now + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+
+            oscMain.connect(filter);
+            oscWarm.connect(overtoneGain);
+            overtoneGain.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.sadMusicMasterGain);
+
+            oscMain.start(now);
+            oscWarm.start(now);
+            oscMain.stop(now + durSec + 0.04);
+            oscWarm.stop(now + durSec + 0.04);
+        } catch {
+            // Ignore audio scheduling errors.
+        }
+    }
+
+    playSadPadChord(bassFreq, padFreqs, durSec) {
+        if (!this.context || !this.sadMusicMasterGain || this.context.state !== "running") {
+            return;
+        }
+        try {
+            const now = this.context.currentTime;
+            const allFreqs = [bassFreq, ...padFreqs];
+            for (let i = 0; i < allFreqs.length; i += 1) {
+                const freq = allFreqs[i];
+                const osc = this.context.createOscillator();
+                const filter = this.context.createBiquadFilter();
+                const gain = this.context.createGain();
+
+                osc.type = i === 0 ? "sine" : "triangle";
+                osc.frequency.setValueAtTime(freq, now);
+
+                filter.type = "lowpass";
+                filter.frequency.setValueAtTime(i === 0 ? 240 : 480, now);
+
+                const peak = i === 0 ? 0.11 : 0.048;
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(peak, now + 0.85);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.sadMusicMasterGain);
+
+                osc.start(now);
+                osc.stop(now + durSec + 0.05);
+            }
+        } catch {
+            // Ignore audio scheduling errors.
+        }
+    }
+
+    stopSadEndingMusic() {
+        this.sadMusicWanted = false;
+        if (this.sadMusicTimer !== null) {
+            clearTimeout(this.sadMusicTimer);
+            this.sadMusicTimer = null;
+        }
+        if (this.sadMusicMasterGain) {
+            const gainNode = this.sadMusicMasterGain;
+            this.sadMusicMasterGain = null;
+            try {
+                if (this.context && this.context.state === "running") {
+                    const now = this.context.currentTime;
+                    gainNode.gain.cancelScheduledValues(now);
+                    gainNode.gain.setValueAtTime(Math.max(0.0001, gainNode.gain.value), now);
+                    gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+                }
+            } catch {
+                // Ignore audio fade errors.
+            }
         }
     }
 
@@ -325,6 +747,9 @@ export class AudioController {
     }
 
     dispose() {
+        this.stopSadEndingMusic();
+        this.stopRainGraph();
+        this.rainWanted = false;
         this.stopAmbience();
         if (this.context && typeof this.context.close === "function") {
             try {

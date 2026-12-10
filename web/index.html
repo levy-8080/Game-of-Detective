@@ -71,32 +71,47 @@
   <!-- SCREEN B & C: GAMEPLAY STAGE, DIALOGUE, AND INVESTIGATION           -->
   <!-- =================================================================== -->
   <div id="screen-game" class="game-screen" hidden>
-    <!-- Top HUD bar -->
+    <!-- Minimal Top HUD Bar with Top-Left Gear Menu -->
     <header class="hud-bar">
       <div class="hud-left">
+        <div id="hud-gear-wrap" class="hud-gear-wrap">
+          <button id="btn-hud-menu-toggle" type="button" class="hud-gear-btn"
+            aria-label="Open Game Menu" aria-haspopup="menu" aria-expanded="false"
+            aria-controls="hud-menu-dropdown" title="Menu &amp; Settings">
+            <svg class="hud-gear-icon" viewBox="0 0 24 24" width="20" height="20" fill="none"
+              stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+              aria-hidden="true">
+              <circle cx="12" cy="12" r="3.2"></circle>
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z">
+              </path>
+            </svg>
+          </button>
+
+          <nav id="hud-menu-dropdown" class="hud-menu-dropdown" role="menu" aria-label="Investigation Menu" hidden>
+            <div class="hud-dropdown-header">
+              <span class="hud-dropdown-title">Case Menu</span>
+              <span id="hud-phase-tag" class="hud-phase-tag">INVESTIGATION</span>
+            </div>
+            <button id="btn-hud-saves" type="button" class="hud-dropdown-item" role="menuitem">
+              <span>Save / Load</span>
+            </button>
+            <button id="btn-hud-mute" type="button" class="hud-dropdown-item" role="menuitem" aria-pressed="false">
+              Sound: On
+            </button>
+            <button id="btn-hud-settings" type="button" class="hud-dropdown-item" role="menuitem">
+              <span>Settings</span>
+            </button>
+            <div class="hud-dropdown-sep" role="separator"></div>
+            <button id="btn-hud-menu" type="button" class="hud-dropdown-item hud-btn-subtle" role="menuitem">
+              <span>Main Menu</span>
+            </button>
+          </nav>
+        </div>
+
         <span class="hud-wordmark">DEAD AIR</span>
         <span class="hud-divider" aria-hidden="true"></span>
         <span id="hud-location" class="hud-location">Broadcasting Studio</span>
-        <span id="hud-phase-tag" class="hud-phase-tag">INVESTIGATION</span>
-      </div>
-
-      <div class="hud-right">
-        <button id="btn-hud-evidence" type="button" class="hud-btn">
-          <span>Evidence</span>
-          <span id="hud-evidence-count" class="hud-count">0</span>
-        </button>
-        <button id="btn-hud-saves" type="button" class="hud-btn">
-          Save / Load
-        </button>
-        <button id="btn-hud-mute" type="button" class="hud-btn" aria-pressed="false">
-          Sound: On
-        </button>
-        <button id="btn-hud-settings" type="button" class="hud-btn">
-          Settings
-        </button>
-        <button id="btn-hud-menu" type="button" class="hud-btn hud-btn-subtle">
-          Main Menu
-        </button>
       </div>
     </header>
 
@@ -149,9 +164,15 @@
           <h2 id="room-title" class="room-title">Broadcasting Studio</h2>
           <p id="room-description" class="room-description"></p>
         </div>
-        <button id="btn-open-accusation" type="button" class="accusation-open-btn" hidden>
-          Make Final Accusation
-        </button>
+        <div class="investigation-actions">
+          <button id="btn-open-accusation" type="button" class="accusation-open-btn" hidden>
+            Make Final Accusation
+          </button>
+          <button id="btn-hud-evidence" type="button" class="evidence-open-btn">
+            <span>Evidence</span>
+            <span id="hud-evidence-count" class="hud-count">0</span>
+          </button>
+        </div>
       </div>
 
       <div class="investigation-columns">
@@ -181,9 +202,12 @@
             <h2 class="room-title">Name the Culprit Behind October 17, 2010</h2>
             <p class="room-description">
               Select a suspect below and confirm your accusation. Once delivered, the investigation
-              closes permanently. Review your Case File at any time from the top bar.
+              closes permanently.
             </p>
           </div>
+          <button id="btn-accusation-evidence" type="button" class="evidence-open-btn">
+            Review Evidence
+          </button>
         </div>
 
         <div id="accusation-suspects-list" class="suspect-grid" role="radiogroup" aria-label="Available suspects"></div>
@@ -197,9 +221,53 @@
       </div>
     </section>
 
-    <!-- Overlay Stage: Ending & Final Score Summary -->
+    <!-- Overlay Stage: Ending, Cinematic Scrolling Credits, & Final Score Summary -->
     <section id="ending-panel" class="ending-panel" aria-label="Case Resolution" hidden>
-      <div class="ending-card">
+      <!-- Stage 1 (Correct Culprit Only): Cinematic Scrolling Ending + Credits -->
+      <div id="ending-crawl-stage" class="ending-crawl-stage" hidden>
+        <div class="ending-crawl-viewport">
+          <div id="ending-crawl-track" class="ending-crawl-track">
+            <p id="ending-crawl-eyebrow" class="drawer-eyebrow">CASE CLOSED · BLACKWOOD, 2026</p>
+            <h2 id="ending-crawl-title" class="ending-crawl-title">The Last Broadcast</h2>
+            <img class="menu-signal-rule ending-crawl-rule" src="./assets/ui/signal-mark.svg" alt="" aria-hidden="true">
+            <div id="ending-crawl-story" class="ending-crawl-story"></div>
+
+            <div class="ending-crawl-divider" aria-hidden="true">
+              <span>2:17 AM · KBLW 91.7 FM</span>
+            </div>
+
+            <div class="ending-credits-block" aria-label="Game Development Credits">
+              <p class="drawer-eyebrow">DEAD AIR</p>
+              <h3 class="ending-credits-heading">Game Development Credits</h3>
+              <ul class="ending-credits-list">
+                <li><span class="credit-role">Game Design:</span> <span class="credit-name">Hassan</span></li>
+                <li><span class="credit-role">Music &amp; Soundtrack:</span> <span class="credit-name">Essa</span></li>
+                <li><span class="credit-role">Game Concept &amp; Idea:</span> <span class="credit-name">Usman</span></li>
+                <li><span class="credit-role">Game Development:</span> <span class="credit-name">Hassan, Usman, Essa</span></li>
+                <li><span class="credit-role">Sound Effects:</span> <span class="credit-name">Essa</span></li>
+                <li><span class="credit-role">Character Design:</span> <span class="credit-name">Usman</span></li>
+                <li><span class="credit-role">Story &amp; Writing:</span> <span class="credit-name">Hassan</span></li>
+                <li><span class="credit-role">Environment &amp; Level Design:</span> <span class="credit-name">Essa</span></li>
+                <li><span class="credit-role">Graphics &amp; Visual Design:</span> <span class="credit-name">Usman</span></li>
+                <li><span class="credit-role">Animations &amp; Visual Effects:</span> <span class="credit-name">Hassan</span></li>
+                <li><span class="credit-role">UI/UX Design:</span> <span class="credit-name">Essa</span></li>
+                <li><span class="credit-role">Programming &amp; Code:</span> <span class="credit-name">Hassan, Usman, Essa</span></li>
+                <li><span class="credit-role">Testing &amp; Quality Assurance:</span> <span class="credit-name">Hassan, Usman, Essa</span></li>
+                <li><span class="credit-role">Created &amp; Developed By:</span> <span class="credit-name">Hassan, Usman, Essa</span></li>
+                <li><span class="credit-role">Release Year:</span> <span class="credit-name">2026</span></li>
+              </ul>
+              <p class="ending-credits-tagline">&ldquo;Some voices should never have been heard.&rdquo;</p>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-skip-credits" type="button" class="skip-credits-btn">
+          Skip to Case Details &#9656;
+        </button>
+      </div>
+
+      <!-- Stage 2 (Immediate on Wrong Answer, Revealed After Crawl on Correct Culprit) -->
+      <div id="ending-card" class="ending-card">
         <p id="ending-eyebrow" class="drawer-eyebrow">CASE CLOSED</p>
         <h2 id="ending-title" class="ending-title">The Last Broadcast</h2>
         <img class="menu-signal-rule ending-rule" src="./assets/ui/signal-mark.svg" alt="" aria-hidden="true">
@@ -248,6 +316,9 @@
         <div class="ending-actions">
           <button id="btn-ending-replay" type="button" class="menu-btn menu-btn-primary">
             Play Again
+          </button>
+          <button id="btn-ending-credits" type="button" class="menu-btn" hidden>
+            Replay Credits
           </button>
           <button id="btn-ending-leaderboard" type="button" class="menu-btn">
             Local Leaderboard

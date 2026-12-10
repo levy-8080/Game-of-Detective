@@ -42,6 +42,10 @@ function collectElements() {
         hudLocation: document.getElementById("hud-location"),
         hudPhaseTag: document.getElementById("hud-phase-tag"),
         hudEvidenceCount: document.getElementById("hud-evidence-count"),
+        hudGearWrap: document.getElementById("hud-gear-wrap"),
+        btnHudMenuToggle: document.getElementById("btn-hud-menu-toggle"),
+        hudGearBadge: document.getElementById("hud-gear-badge"),
+        hudMenuDropdown: document.getElementById("hud-menu-dropdown"),
         btnHudEvidence: document.getElementById("btn-hud-evidence"),
         btnHudSaves: document.getElementById("btn-hud-saves"),
         btnHudMute: document.getElementById("btn-hud-mute"),
@@ -75,9 +79,17 @@ function collectElements() {
         accusationPanel: document.getElementById("accusation-panel"),
         accusationSuspectsList: document.getElementById("accusation-suspects-list"),
         accusationSelectionHint: document.getElementById("accusation-selection-hint"),
+        btnAccusationEvidence: document.getElementById("btn-accusation-evidence"),
         btnConfirmAccusation: document.getElementById("btn-confirm-accusation"),
 
         endingPanel: document.getElementById("ending-panel"),
+        endingCrawlStage: document.getElementById("ending-crawl-stage"),
+        endingCrawlTrack: document.getElementById("ending-crawl-track"),
+        endingCrawlEyebrow: document.getElementById("ending-crawl-eyebrow"),
+        endingCrawlTitle: document.getElementById("ending-crawl-title"),
+        endingCrawlStory: document.getElementById("ending-crawl-story"),
+        btnSkipCredits: document.getElementById("btn-skip-credits"),
+        endingCard: document.getElementById("ending-card"),
         endingEyebrow: document.getElementById("ending-eyebrow"),
         endingTitle: document.getElementById("ending-title"),
         endingDescription: document.getElementById("ending-description"),
@@ -96,6 +108,7 @@ function collectElements() {
         btnSubmitRun: document.getElementById("btn-submit-run"),
         endingSubmitStatus: document.getElementById("ending-submit-status"),
         btnEndingReplay: document.getElementById("btn-ending-replay"),
+        btnEndingCredits: document.getElementById("btn-ending-credits"),
         btnEndingLeaderboard: document.getElementById("btn-ending-leaderboard"),
         btnEndingEvidence: document.getElementById("btn-ending-evidence"),
         btnEndingMenu: document.getElementById("btn-ending-menu"),
@@ -181,6 +194,9 @@ class DeadAirApp {
         this.accumulatedRunMs = 0;
         this.segmentStartPerfMs = 0;
         this.playedEndingCue = false;
+        this.endingCrawlActive = false;
+        this.endingCrawlShownForRun = false;
+        this.endingCrawlTimer = null;
         this.pendingUnsavedLeaveAction = "";
 
         this.renderer = new GameRenderer(this.el, {
@@ -247,6 +263,7 @@ class DeadAirApp {
         this.initLocalStorage();
 
         window.addEventListener("beforeunload", () => {
+            this.clearEndingCreditsTimer();
             this.dialogue.reset();
             this.audio.dispose();
             this.engine.dispose();
@@ -309,8 +326,37 @@ class DeadAirApp {
         return this.commandBusy || this.transitions.isTransitioning();
     }
 
+    isHudMenuOpen() {
+        return Boolean(this.el.hudMenuDropdown && !this.el.hudMenuDropdown.hidden);
+    }
+
+    openHudMenu() {
+        if (!this.el.hudMenuDropdown || !this.el.btnHudMenuToggle) {
+            return;
+        }
+        this.el.hudMenuDropdown.hidden = false;
+        this.el.btnHudMenuToggle.setAttribute("aria-expanded", "true");
+    }
+
+    closeHudMenu() {
+        if (!this.el.hudMenuDropdown || !this.el.btnHudMenuToggle) {
+            return;
+        }
+        this.el.hudMenuDropdown.hidden = true;
+        this.el.btnHudMenuToggle.setAttribute("aria-expanded", "false");
+    }
+
+    toggleHudMenu() {
+        if (this.isHudMenuOpen()) {
+            this.closeHudMenu();
+        } else {
+            this.openHudMenu();
+        }
+    }
+
     isAnyOverlayOpen() {
         return (
+            this.isHudMenuOpen() ||
             !this.el.settingsModal.hidden ||
             !this.el.evidenceDrawer.hidden ||
             !this.el.aboutModal.hidden ||
@@ -320,6 +366,10 @@ class DeadAirApp {
     }
 
     closeTopOverlay() {
+        if (this.isHudMenuOpen()) {
+            this.closeHudMenu();
+            return true;
+        }
         if (this.el.savesModal && !this.el.savesModal.hidden) {
             this.savesUI.close();
             return true;
@@ -338,6 +388,10 @@ class DeadAirApp {
         }
         if (!this.el.evidenceDrawer.hidden) {
             this.el.evidenceDrawer.hidden = true;
+            return true;
+        }
+        if (this.endingCrawlActive) {
+            this.finishEndingCreditsSequence();
             return true;
         }
         return false;
@@ -369,8 +423,26 @@ class DeadAirApp {
             this.el.aboutModal.hidden = false;
         });
 
+        if (this.el.btnHudMenuToggle) {
+            this.el.btnHudMenuToggle.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                this.audio.unlock();
+                this.toggleHudMenu();
+            });
+        }
+        document.addEventListener("click", (ev) => {
+            if (!this.isHudMenuOpen()) {
+                return;
+            }
+            if (this.el.hudGearWrap && this.el.hudGearWrap.contains(ev.target)) {
+                return;
+            }
+            this.closeHudMenu();
+        });
+
         this.el.btnHudEvidence.addEventListener("click", () => {
             this.audio.unlock();
+            this.closeHudMenu();
             this.el.evidenceDrawer.hidden = !this.el.evidenceDrawer.hidden;
         });
         this.el.btnCloseEvidence.addEventListener("click", () => {
@@ -379,6 +451,7 @@ class DeadAirApp {
         if (this.el.btnHudSaves) {
             this.el.btnHudSaves.addEventListener("click", () => {
                 this.audio.unlock();
+                this.closeHudMenu();
                 this.savesUI.open("manage");
             });
         }
@@ -396,6 +469,7 @@ class DeadAirApp {
 
         this.el.btnHudSettings.addEventListener("click", () => {
             this.audio.unlock();
+            this.closeHudMenu();
             this.el.settingsModal.hidden = false;
         });
         this.el.btnCloseSettings.addEventListener("click", () => {
@@ -406,10 +480,47 @@ class DeadAirApp {
             this.el.aboutModal.hidden = true;
         });
 
-        this.el.btnHudMenu.addEventListener("click", () => this.confirmOrReturnToMenu());
+        this.el.btnHudMenu.addEventListener("click", () => {
+            this.closeHudMenu();
+            this.confirmOrReturnToMenu();
+        });
+
+        if (this.el.btnSkipCredits) {
+            this.el.btnSkipCredits.addEventListener("click", () => {
+                this.finishEndingCreditsSequence();
+            });
+        }
+        if (this.el.endingCrawlTrack) {
+            this.el.endingCrawlTrack.addEventListener("animationend", () => {
+                if (this.endingCrawlActive) {
+                    this.finishEndingCreditsSequence();
+                }
+            });
+        }
+        if (this.el.btnEndingCredits) {
+            this.el.btnEndingCredits.addEventListener("click", () => {
+                this.audio.unlock();
+                this.startEndingCreditsSequence();
+            });
+        }
+        window.addEventListener("keydown", (ev) => {
+            if (!this.endingCrawlActive || this.isAnyOverlayOpen()) {
+                return;
+            }
+            if (ev.key === "Enter" || ev.key === " " || ev.code === "Space") {
+                ev.preventDefault();
+                this.finishEndingCreditsSequence();
+            }
+        });
 
         if (this.el.btnOpenAccusation) {
             this.el.btnOpenAccusation.addEventListener("click", () => this.handleOpenAccusation());
+        }
+        if (this.el.btnAccusationEvidence) {
+            this.el.btnAccusationEvidence.addEventListener("click", () => {
+                this.audio.unlock();
+                this.el.evidenceDrawer.hidden = false;
+            });
         }
         if (this.el.btnConfirmAccusation) {
             this.el.btnConfirmAccusation.addEventListener("click", () => {
@@ -603,24 +714,63 @@ class DeadAirApp {
         this.returnToMenu();
     }
 
+    clearEndingCreditsTimer() {
+        if (this.endingCrawlTimer !== null) {
+            clearTimeout(this.endingCrawlTimer);
+            this.endingCrawlTimer = null;
+        }
+    }
+
+    startEndingCreditsSequence() {
+        this.clearEndingCreditsTimer();
+        this.endingCrawlActive = true;
+        const reduced = Boolean(this.settings.getAll().reducedMotion);
+        const durationSec = reduced ? 2.4 : 28;
+        this.renderer.showEndingCrawl(durationSec);
+        // Safety timer ensures details card always appears even if CSS animationend is skipped.
+        this.endingCrawlTimer = setTimeout(() => {
+            this.endingCrawlTimer = null;
+            if (this.endingCrawlActive) {
+                this.finishEndingCreditsSequence();
+            }
+        }, Math.round((durationSec + 0.4) * 1000));
+    }
+
+    finishEndingCreditsSequence() {
+        this.clearEndingCreditsTimer();
+        this.endingCrawlActive = false;
+        this.renderer.showEndingDetailsCard(true);
+    }
+
     updateAmbienceForView(view) {
         if (!view || !view.started) {
+            this.audio.stopSadEndingMusic();
             this.audio.setAmbience("menu");
             return;
         }
         if (view.phase === "accusation") {
+            this.audio.stopSadEndingMusic();
             this.audio.setAmbience("accusation");
             return;
         }
         if (view.phase === "ending") {
+            const culpritCorrect = Boolean(view.accusation && view.accusation.correct);
             const solved = Boolean(view.finalResult && view.finalResult.speedrunEligible);
-            this.audio.setAmbience(solved ? "ending_solved" : "ending_failed");
-            if (!this.playedEndingCue) {
+            if (culpritCorrect) {
+                this.audio.setAmbience("ending_solved");
+                this.audio.startSadEndingMusic();
                 this.playedEndingCue = true;
-                this.audio.playEndingCue(solved);
+            } else {
+                this.audio.stopSadEndingMusic();
+                this.audio.setAmbience("ending_failed");
+                if (!this.playedEndingCue) {
+                    this.playedEndingCue = true;
+                    this.audio.playEndingCue(solved);
+                }
             }
             return;
         }
+        this.audio.stopSadEndingMusic();
         const bgId = getViewBackgroundId(view);
         this.audio.setAmbience(bgId || "bg_broadcasting_studio");
     }
@@ -671,7 +821,12 @@ class DeadAirApp {
             this.accumulatedRunMs = Math.max(0, Number(record.elapsedMs) || 0);
             this.segmentStartPerfMs = performance.now();
             this.playedEndingCue = Boolean(imported.view.phase === "ending");
+            this.clearEndingCreditsTimer();
+            this.endingCrawlActive = false;
+            this.endingCrawlShownForRun = Boolean(imported.view.phase === "ending");
             this.pendingUnsavedLeaveAction = "";
+            this.closeHudMenu();
+            this.audio.stopSadEndingMusic();
             this.leaderboard.resetForNewRun();
             this.dialogue.reset();
             this.controls.resetChoiceIndex();
@@ -755,13 +910,24 @@ class DeadAirApp {
             this.accumulatedRunMs = 0;
             this.segmentStartPerfMs = performance.now();
             this.playedEndingCue = false;
+            this.clearEndingCreditsTimer();
+            this.endingCrawlActive = false;
+            this.endingCrawlShownForRun = false;
             this.pendingUnsavedLeaveAction = "";
+            this.closeHudMenu();
+            this.audio.stopSadEndingMusic();
             this.leaderboard.resetForNewRun();
             this.dialogue.reset();
             this.controls.resetChoiceIndex();
             this.renderer.setMenuStatus("", false);
 
             this.triggerAutosave(res.view);
+
+            // Begin opening exterior rain ambience immediately as the game fades in.
+            const openingBg = getViewBackgroundId(res.view);
+            if (openingBg) {
+                this.audio.setAmbience(openingBg);
+            }
 
             await this.transitions.enterFromMenu(res.view, (nextView) => {
                 this.currentScreen = "game";
@@ -785,7 +951,11 @@ class DeadAirApp {
         if (this.transitions.isTransitioning()) {
             return;
         }
+        this.closeHudMenu();
         this.closeTopOverlay();
+        this.clearEndingCreditsTimer();
+        this.endingCrawlActive = false;
+        this.endingCrawlShownForRun = false;
         this.leaderboard.resetForNewRun();
         this.dialogue.reset();
         this.engine.dispose();
@@ -793,6 +963,7 @@ class DeadAirApp {
         this.currentScreen = "menu";
         this.playedEndingCue = false;
         this.pendingUnsavedLeaveAction = "";
+        this.audio.stopSadEndingMusic();
         this.audio.setAmbience("menu");
         this.renderer.showNotice("");
         this.renderer.showScreen("menu");
@@ -802,6 +973,7 @@ class DeadAirApp {
     applyViewSnapshot(view) {
         this.currentView = view;
         this.pendingUnsavedLeaveAction = "";
+        this.closeHudMenu();
         this.controls.resetChoiceIndex();
         this.renderer.renderView(view, 0);
         this.updateAmbienceForView(view);
@@ -818,8 +990,20 @@ class DeadAirApp {
             this.dialogue.reset();
         }
 
-        if (view.phase === "ending" && view.runFinalized && view.finalResult) {
-            this.leaderboard.prepareForEnding(view);
+        if (view.phase === "ending") {
+            const culpritCorrect = Boolean(view.accusation && view.accusation.correct);
+            if (culpritCorrect && !this.endingCrawlShownForRun) {
+                this.endingCrawlShownForRun = true;
+                this.startEndingCreditsSequence();
+            } else if (!this.endingCrawlActive) {
+                this.renderer.showEndingDetailsCard(false);
+            }
+            if (view.runFinalized && view.finalResult) {
+                this.leaderboard.prepareForEnding(view);
+            }
+        } else {
+            this.clearEndingCreditsTimer();
+            this.endingCrawlActive = false;
         }
 
         if (Array.isArray(view.newEvidence) && view.newEvidence.length > 0) {

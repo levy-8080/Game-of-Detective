@@ -191,6 +191,10 @@ export class GameRenderer {
 
         const clueCount = Array.isArray(view.evidence) ? view.evidence.length : 0;
         this.el.hudEvidenceCount.textContent = String(clueCount);
+        if (this.el.hudGearBadge) {
+            this.el.hudGearBadge.textContent = String(clueCount);
+            this.el.hudGearBadge.hidden = clueCount <= 0;
+        }
         const phaseLabels = {
             scene: "ON AIR — DIALOGUE",
             investigation: "INVESTIGATION",
@@ -651,18 +655,83 @@ export class GameRenderer {
         const cluesCount = result
             ? result.discoveredCluesCount
             : Array.isArray(view.evidence)
-              ? view.evidence.length
-              : 0;
+                ? view.evidence.length
+                : 0;
         const locationsCount = result
             ? result.visitedLocationsCount
             : Array.isArray(view.visitedLocations)
-              ? view.visitedLocations.length
-              : 0;
+                ? view.visitedLocations.length
+                : 0;
         if (this.el.endingEvidenceCount) {
             this.el.endingEvidenceCount.textContent = `${cluesCount} Clue${cluesCount === 1 ? "" : "s"}`;
         }
         if (this.el.endingLocationsCount) {
             this.el.endingLocationsCount.textContent = `${locationsCount} Location${locationsCount === 1 ? "" : "s"} Visited`;
+        }
+
+        // Populate cinematic scrolling ending crawl content (shown only on correct culprit).
+        const culpritCorrect = Boolean(accusation && accusation.correct);
+        if (this.el.btnEndingCredits) {
+            this.el.btnEndingCredits.hidden = !culpritCorrect;
+        }
+        if (this.el.endingCrawlEyebrow) {
+            this.el.endingCrawlEyebrow.textContent = `CASE CLOSED · ${String(ending.id || "").replace(/_/g, " ").toUpperCase()}`;
+        }
+        if (this.el.endingCrawlTitle) {
+            this.el.endingCrawlTitle.textContent = ending.title || "Case Closed";
+        }
+        if (this.el.endingCrawlStory) {
+            this.el.endingCrawlStory.innerHTML = "";
+            const rawText = String(ending.description || "").trim();
+            // Split long ending prose into readable cinematic paragraphs (2 sentences each).
+            const sentences = rawText.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) || [rawText];
+            for (let i = 0; i < sentences.length; i += 2) {
+                const chunk = sentences
+                    .slice(i, i + 2)
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .join(" ");
+                if (!chunk) {
+                    continue;
+                }
+                const p = document.createElement("p");
+                p.textContent = chunk;
+                this.el.endingCrawlStory.appendChild(p);
+            }
+        }
+    }
+
+    showEndingCrawl(durationSec = 28) {
+        if (this.el.endingCard) {
+            this.el.endingCard.hidden = true;
+            this.el.endingCard.classList.remove("is-revealed");
+        }
+        if (this.el.endingCrawlStage) {
+            this.el.endingCrawlStage.hidden = false;
+        }
+        if (this.el.endingCrawlTrack) {
+            const track = this.el.endingCrawlTrack;
+            track.classList.remove("is-rolling");
+            track.style.setProperty("--credits-duration", `${durationSec}s`);
+            // Force reflow so CSS keyframe restarts cleanly on replay.
+            void track.offsetWidth;
+            track.classList.add("is-rolling");
+        }
+    }
+
+    showEndingDetailsCard(animateReveal = false) {
+        if (this.el.endingCrawlTrack) {
+            this.el.endingCrawlTrack.classList.remove("is-rolling");
+        }
+        if (this.el.endingCrawlStage) {
+            this.el.endingCrawlStage.hidden = true;
+        }
+        if (this.el.endingCard) {
+            this.el.endingCard.hidden = false;
+            this.el.endingCard.classList.toggle("is-revealed", Boolean(animateReveal));
+        }
+        if (this.el.endingPanel) {
+            this.el.endingPanel.scrollTop = 0;
         }
     }
 
