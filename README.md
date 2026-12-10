@@ -116,4 +116,4 @@ clang-format --dry-run --Werror engine/include/deadair/*.h engine/src/*.cpp \
 - [docs/STORY_CANON.md](docs/STORY_CANON.md) — locked canonical facts
 - [docs/LOCAL_STORAGE.md](docs/LOCAL_STORAGE.md) — C++ save format, IndexedDB schema & backup guide
 - [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) — resolved & deferred questions
-- [docs/ENVIRONMENT_REPORT.md](docs/ENVIRONMENT_REPORT.md) — local toolchain & Emscripten report
+- [docs/ENVIRONMENT_REPORT.md](docs/ENVIRONMENT_REPORT.md) — local toolchain & Emscripten report.
